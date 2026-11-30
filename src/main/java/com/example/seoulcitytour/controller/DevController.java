@@ -36,7 +36,7 @@ public class DevController {
             Map.of("id", "sales",       "label", "💼 영업 정산"),
             Map.of("id", "sales-holiday", "label", "🏖 영업 휴무"),
             Map.of("id", "admin",       "label", "👥 계정 관리"),
-            Map.of("id", "requests",    "label", "✉️ 요청사항")
+            Map.of("id", "requests",    "label", "📢 공지 · 요청")
     );
 
     // ── 탭 목록 (ADMIN, DEV 모두 접근 가능) ──
