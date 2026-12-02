@@ -26,6 +26,8 @@ import java.util.Map;
 public class GuideFormController {
 
     private final GuideIncomeRepository    incomeRepository;
+    // 👤 관리자가 가이드 화면 그대로 쓸 때 (X-View-As) – 평소엔 로그인한 본인
+    private final com.example.seoulcitytour.service.GuideViewAs viewAs;
     private final com.example.seoulcitytour.service.GuideIncomeOptionService incomeOptions;
     private final com.example.seoulcitytour.repository.TourOptionRepository tourOptionRepository;
     private final GuideExpenseRepository   expenseRepository;
@@ -38,7 +40,7 @@ public class GuideFormController {
 
     // 잠금은 그 기록이 속한 달 기준 (body 의 date, 없으면 오늘)
     private boolean isLocked(Authentication auth, Map<String, Object> body) {
-        return monthLock.isLocked(auth.getName(), bodyDate(body));
+        return monthLock.isLocked(viewAs.who(auth), bodyDate(body));
     }
     private LocalDate bodyDate(Map<String, Object> body) {
         Object v = body.get("date");
@@ -47,8 +49,8 @@ public class GuideFormController {
     // 수정: 원래 날짜의 달, 새 날짜의 달 둘 다 열려 있어야 함
     private boolean isLockedForUpdate(Authentication auth, LocalDate current, Map<String, Object> body) {
         LocalDate next = bodyDate(body);
-        return monthLock.isLocked(auth.getName(), current)
-                || (next != null && monthLock.isLocked(auth.getName(), next));
+        return monthLock.isLocked(viewAs.who(auth), current)
+                || (next != null && monthLock.isLocked(viewAs.who(auth), next));
     }
     private ResponseEntity<?> lockedResponse() {
         return ResponseEntity.badRequest().body(Map.of("error", "잠긴 달이라 입력 · 수정할 수 없습니다."));
@@ -115,28 +117,28 @@ public class GuideFormController {
 
     // ── 잠금 상태 ──
     @GetMapping("/lock-status")
-    @PreAuthorize("@tabPermissionService.hasAccess(authentication, 'guide-form')")
+    @PreAuthorize("@guideViewAs.allowed(authentication)")
     public ResponseEntity<?> getLockStatus(Authentication auth,
                                            @RequestParam(required = false) Integer year,
                                            @RequestParam(required = false) Integer month) {
         boolean locked = (year != null && month != null)
-                ? monthLock.isLocked(auth.getName(), year, month)
-                : monthLock.isLocked(auth.getName(), (LocalDate) null);
+                ? monthLock.isLocked(viewAs.who(auth), year, month)
+                : monthLock.isLocked(viewAs.who(auth), (LocalDate) null);
         return ResponseEntity.ok(Map.of("locked", locked));
     }
 
     // ── 수입 조회 ──
     @GetMapping("/records")
-    @PreAuthorize("@tabPermissionService.hasAccess(authentication, 'guide-form')")
+    @PreAuthorize("@guideViewAs.allowed(authentication)")
     public ResponseEntity<?> getRecords(Authentication auth,
                                         @RequestParam(required = false) Integer year,
                                         @RequestParam(required = false) Integer month) {
         LocalDate now = LocalDate.now(java.time.ZoneId.of("Asia/Seoul"));
         int y = year != null ? year : now.getYear();
         int mo = month != null ? month : now.getMonthValue();
-        System.out.println("=== getRecords: username=" + auth.getName() + " year=" + y + " month=" + mo + " count=" + incomeRepository.findByGuideUsernameAndYearAndMonthOrderByDateAsc(auth.getName(), y, mo).size());
+        System.out.println("=== getRecords: username=" + viewAs.who(auth) + " year=" + y + " month=" + mo + " count=" + incomeRepository.findByGuideUsernameAndYearAndMonthOrderByDateAsc(viewAs.who(auth), y, mo).size());
         var list = incomeRepository.findByGuideUsernameAndYearAndMonthOrderByDateAsc(
-                auth.getName(), y, mo);
+                viewAs.who(auth), y, mo);
         var options = incomeOptions.byIncome(list);
         var optSum = incomeOptions.sumByIncome(list);
         return ResponseEntity.ok(list.stream().map(i -> {
@@ -168,7 +170,7 @@ public class GuideFormController {
 
     // ── 수입 추가 ──
     @PostMapping("/records")
-    @PreAuthorize("@tabPermissionService.hasAccess(authentication, 'guide-form')")
+    @PreAuthorize("@guideViewAs.allowed(authentication)")
     public ResponseEntity<?> addRecord(@RequestBody Map<String, Object> body, Authentication auth) {
         if (isLocked(auth, body)) return lockedResponse();
         try {
@@ -183,7 +185,7 @@ public class GuideFormController {
                     : LocalDate.now(java.time.ZoneId.of("Asia/Seoul"));
 
             GuideIncome income = new GuideIncome();
-            setField(income, "guideUsername",      auth.getName());
+            setField(income, "guideUsername",      viewAs.who(auth));
             setField(income, "tourName",           (String) body.get("tourName"));
             setField(income, "representativeName", body.getOrDefault("representativeName", ""));
             setField(income, "paymentType",        payType);
@@ -236,24 +238,24 @@ public class GuideFormController {
 
     // ── 완불 수입 추가 (대표자 여러 명, 사람마다 한 건 · 전부 저장되거나 전부 안 됨) ──
     @PostMapping("/records/wanbul")
-    @PreAuthorize("@tabPermissionService.hasAccess(authentication, 'guide-form')")
+    @PreAuthorize("@guideViewAs.allowed(authentication)")
     public ResponseEntity<?> addWanbulRecords(@RequestBody Map<String, Object> body, Authentication auth) {
         if (isLocked(auth, body)) return lockedResponse();
         try {
-            incomeOptions.saveWanbul(auth.getName(), body);
+            incomeOptions.saveWanbul(viewAs.who(auth), body);
             return ResponseEntity.ok(Map.of("message", "추가되었습니다."));
         } catch (Exception e) { return ResponseEntity.badRequest().body(Map.of("error", "추가 실패: " + e.getMessage())); }
     }
 
     // ── 수입 수정 ──
     @PutMapping("/records/{id}")
-    @PreAuthorize("@tabPermissionService.hasAccess(authentication, 'guide-form')")
+    @PreAuthorize("@guideViewAs.allowed(authentication)")
     public ResponseEntity<?> updateRecord(@PathVariable Long id,
                                           @RequestBody Map<String, Object> body,
                                           Authentication auth) {
         try {
             GuideIncome income = incomeRepository.findById(id).orElseThrow();
-            if (!income.getGuideUsername().equals(auth.getName()))
+            if (!income.getGuideUsername().equals(viewAs.who(auth)))
                 return ResponseEntity.status(403).body(Map.of("error", "본인 항목만 수정 가능합니다."));
             if (isLockedForUpdate(auth, income.getDate(), body)) return lockedResponse();
 
@@ -315,13 +317,13 @@ public class GuideFormController {
 
     // ── 수입 삭제 ──
     @DeleteMapping("/records/{id}")
-    @PreAuthorize("@tabPermissionService.hasAccess(authentication, 'guide-form')")
+    @PreAuthorize("@guideViewAs.allowed(authentication)")
     public ResponseEntity<?> deleteRecord(@PathVariable Long id, Authentication auth) {
         try {
             GuideIncome i = incomeRepository.findById(id).orElseThrow();
-            if (!i.getGuideUsername().equals(auth.getName()))
+            if (!i.getGuideUsername().equals(viewAs.who(auth)))
                 return ResponseEntity.status(403).body(Map.of("error", "본인 항목만 삭제 가능합니다."));
-            if (monthLock.isLocked(auth.getName(), i.getDate())) return lockedResponse();
+            if (monthLock.isLocked(viewAs.who(auth), i.getDate())) return lockedResponse();
             incomeOptions.delete(id);
             return ResponseEntity.ok(Map.of("message", "삭제되었습니다."));
         } catch (Exception e) { return ResponseEntity.badRequest().body(Map.of("error", e.getMessage())); }
@@ -329,7 +331,7 @@ public class GuideFormController {
 
     // ── 지출 조회 ──
     @GetMapping("/expense")
-    @PreAuthorize("@tabPermissionService.hasAccess(authentication, 'guide-form')")
+    @PreAuthorize("@guideViewAs.allowed(authentication)")
     public ResponseEntity<?> getExpense(Authentication auth,
                                         @RequestParam(required = false) Integer year,
                                         @RequestParam(required = false) Integer month) {
@@ -337,7 +339,7 @@ public class GuideFormController {
         int y = year != null ? year : now.getYear();
         int mo = month != null ? month : now.getMonthValue();
         var list = expenseRepository.findByGuideUsernameAndYearAndMonthOrderByDateAsc(
-                auth.getName(), y, mo);
+                viewAs.who(auth), y, mo);
         return ResponseEntity.ok(list.stream().map(e -> {
             java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
             m.put("id",          e.getId());
@@ -355,7 +357,7 @@ public class GuideFormController {
 
     // ── 지출 추가 ──
     @PostMapping("/expense")
-    @PreAuthorize("@tabPermissionService.hasAccess(authentication, 'guide-form')")
+    @PreAuthorize("@guideViewAs.allowed(authentication)")
     public ResponseEntity<?> addExpense(@RequestBody Map<String, Object> body, Authentication auth) {
         if (isLocked(auth, body)) return lockedResponse();
         try {
@@ -367,7 +369,7 @@ public class GuideFormController {
             int headcount  = parseI(body, "headcount");
 
             GuideExpense expense = new GuideExpense();
-            setField(expense, "guideUsername", auth.getName());
+            setField(expense, "guideUsername", viewAs.who(auth));
             setField(expense, "tourName",      body.getOrDefault("tourName", ""));
             setField(expense, "expenseType",   (String) body.get("expenseType"));
             setField(expense, "amount",        amount);
@@ -386,13 +388,13 @@ public class GuideFormController {
 
     // ── 지출 수정 ──
     @PutMapping("/expense/{id}")
-    @PreAuthorize("@tabPermissionService.hasAccess(authentication, 'guide-form')")
+    @PreAuthorize("@guideViewAs.allowed(authentication)")
     public ResponseEntity<?> updateExpense(@PathVariable Long id,
                                            @RequestBody Map<String, Object> body,
                                            Authentication auth) {
         try {
             GuideExpense expense = expenseRepository.findById(id).orElseThrow();
-            if (!expense.getGuideUsername().equals(auth.getName()))
+            if (!expense.getGuideUsername().equals(viewAs.who(auth)))
                 return ResponseEntity.status(403).body(Map.of("error", "본인 항목만 수정 가능합니다."));
             if (isLockedForUpdate(auth, expense.getDate(), body)) return lockedResponse();
 
@@ -412,13 +414,13 @@ public class GuideFormController {
 
     // ── 지출 삭제 ──
     @DeleteMapping("/expense/{id}")
-    @PreAuthorize("@tabPermissionService.hasAccess(authentication, 'guide-form')")
+    @PreAuthorize("@guideViewAs.allowed(authentication)")
     public ResponseEntity<?> deleteExpense(@PathVariable Long id, Authentication auth) {
         try {
             GuideExpense e = expenseRepository.findById(id).orElseThrow();
-            if (!e.getGuideUsername().equals(auth.getName()))
+            if (!e.getGuideUsername().equals(viewAs.who(auth)))
                 return ResponseEntity.status(403).body(Map.of("error", "본인 항목만 삭제 가능합니다."));
-            if (monthLock.isLocked(auth.getName(), e.getDate())) return lockedResponse();
+            if (monthLock.isLocked(viewAs.who(auth), e.getDate())) return lockedResponse();
             expenseRepository.deleteById(id);
             return ResponseEntity.ok(Map.of("message", "삭제되었습니다."));
         } catch (Exception e) { return ResponseEntity.badRequest().body(Map.of("error", e.getMessage())); }
@@ -426,7 +428,7 @@ public class GuideFormController {
 
     // ── 일비 조회 ──
     @GetMapping("/daily-fee")
-    @PreAuthorize("@tabPermissionService.hasAccess(authentication, 'guide-form')")
+    @PreAuthorize("@guideViewAs.allowed(authentication)")
     public ResponseEntity<?> getDailyFee(Authentication auth,
                                          @RequestParam(required = false) Integer year,
                                          @RequestParam(required = false) Integer month) {
@@ -434,7 +436,7 @@ public class GuideFormController {
         int y = year != null ? year : now.getYear();
         int mo = month != null ? month : now.getMonthValue();
         var list = dailyFeeRepository.findByGuideUsernameAndYearAndMonthOrderByDateAsc(
-                auth.getName(), y, mo);
+                viewAs.who(auth), y, mo);
         return ResponseEntity.ok(list.stream().map(d -> Map.of(
                 "id",     d.getId(),
                 "amount", d.getAmount(),
@@ -444,13 +446,13 @@ public class GuideFormController {
 
     // ── 일비 추가 ──
     @PostMapping("/daily-fee")
-    @PreAuthorize("@tabPermissionService.hasAccess(authentication, 'guide-form')")
+    @PreAuthorize("@guideViewAs.allowed(authentication)")
     public ResponseEntity<?> addDailyFee(@RequestBody Map<String, Object> body, Authentication auth) {
         if (isLocked(auth, body)) return lockedResponse();
         try {
             LocalDate date = LocalDate.parse((String) body.get("date"));
             GuideDailyFee fee = new GuideDailyFee();
-            setField(fee, "guideUsername", auth.getName());
+            setField(fee, "guideUsername", viewAs.who(auth));
             setField(fee, "amount",        parseL(body, "amount"));
             setField(fee, "date",          date);
             setField(fee, "year",          date.getYear());
@@ -463,13 +465,13 @@ public class GuideFormController {
 
     // ── 일비 수정 ──
     @PutMapping("/daily-fee/{id}")
-    @PreAuthorize("@tabPermissionService.hasAccess(authentication, 'guide-form')")
+    @PreAuthorize("@guideViewAs.allowed(authentication)")
     public ResponseEntity<?> updateDailyFee(@PathVariable Long id,
                                             @RequestBody Map<String, Object> body,
                                             Authentication auth) {
         try {
             GuideDailyFee fee = dailyFeeRepository.findById(id).orElseThrow();
-            if (!fee.getGuideUsername().equals(auth.getName()))
+            if (!fee.getGuideUsername().equals(viewAs.who(auth)))
                 return ResponseEntity.status(403).body(Map.of("error", "본인 항목만 수정 가능합니다."));
             if (isLockedForUpdate(auth, fee.getDate(), body)) return lockedResponse();
             LocalDate date = LocalDate.parse((String) body.get("date"));
@@ -484,13 +486,13 @@ public class GuideFormController {
 
     // ── 일비 삭제 ──
     @DeleteMapping("/daily-fee/{id}")
-    @PreAuthorize("@tabPermissionService.hasAccess(authentication, 'guide-form')")
+    @PreAuthorize("@guideViewAs.allowed(authentication)")
     public ResponseEntity<?> deleteDailyFee(@PathVariable Long id, Authentication auth) {
         try {
             GuideDailyFee d = dailyFeeRepository.findById(id).orElseThrow();
-            if (!d.getGuideUsername().equals(auth.getName()))
+            if (!d.getGuideUsername().equals(viewAs.who(auth)))
                 return ResponseEntity.status(403).body(Map.of("error", "본인 항목만 삭제 가능합니다."));
-            if (monthLock.isLocked(auth.getName(), d.getDate())) return lockedResponse();
+            if (monthLock.isLocked(viewAs.who(auth), d.getDate())) return lockedResponse();
             dailyFeeRepository.deleteById(id);
             return ResponseEntity.ok(Map.of("message", "삭제되었습니다."));
         } catch (Exception e) { return ResponseEntity.badRequest().body(Map.of("error", e.getMessage())); }
@@ -510,11 +512,15 @@ public class GuideFormController {
         field.set(obj, value);
     }
     // ── 통계 ──
+    // 📊 내 통계 – 본인 것만 (대신 보기면 그 가이드). username 은 예전 호출 호환용으로 받기만 하고 안 씀
     @GetMapping("/stats")
+    @PreAuthorize("@guideViewAs.allowed(authentication)")
     public ResponseEntity<?> getStats(
-            @RequestParam String username,
+            Authentication auth,
+            @RequestParam(name = "username", required = false) String ignoredUsername,
             @RequestParam(required = false) Integer year,
             @RequestParam(required = false) Integer month) {
+        String username = viewAs.who(auth);
 
         var incomes = incomeRepository.findByGuideUsernameAndYearAndMonth(username,
                 year != null ? year : LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).getYear(),
