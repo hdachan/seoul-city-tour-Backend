@@ -189,7 +189,7 @@ public class GuideFormAdminController {
     // 수입 한 줄 (정산관리 · 🔎 가이드 상세 통계 공용)
     private java.util.Map<String, Object> incomeRow(GuideIncome i,
                                                     java.util.Map<Long, java.util.List<java.util.Map<String, Object>>> options,
-                                                    java.util.Map<Long, Long> optSum) {
+                                                    java.util.Map<Long, com.example.seoulcitytour.service.GuideIncomeMoney.Opt> optSum) {
         java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
         m.put("id",                 i.getId());
         m.put("tourName",           i.getTourName());
@@ -206,8 +206,8 @@ public class GuideFormAdminController {
         m.put("paymentType",        i.getPaymentType());
         m.put("optionCash",         i.getOptionCash() != null ? i.getOptionCash() : 0L);
         m.put("optionCard",         i.getOptionCard() != null ? i.getOptionCard() : 0L);
-        m.put("cashIn",             com.example.seoulcitytour.service.GuideIncomeMoney.cash(i, optSum.getOrDefault(i.getId(), 0L)));
-        m.put("cardIn",             com.example.seoulcitytour.service.GuideIncomeMoney.card(i, optSum.getOrDefault(i.getId(), 0L)));
+        m.put("cashIn",             com.example.seoulcitytour.service.GuideIncomeMoney.cash(i, optSum.getOrDefault(i.getId(), com.example.seoulcitytour.service.GuideIncomeMoney.Opt.NONE)));
+        m.put("cardIn",             com.example.seoulcitytour.service.GuideIncomeMoney.card(i, optSum.getOrDefault(i.getId(), com.example.seoulcitytour.service.GuideIncomeMoney.Opt.NONE)));
         m.put("options",            options.getOrDefault(i.getId(), java.util.List.of()));
         m.put("cashAmount",         i.getCashAmount() != null ? i.getCashAmount() : 0L);
         m.put("cardAmount",         i.getCardAmount() != null ? i.getCardAmount() : 0L);
@@ -561,8 +561,8 @@ public class GuideFormAdminController {
 
             // 현금 수입
             var incomes = incomeRepository.findByGuideUsernameAndYearAndMonthOrderByDateAsc(g.getUsername(), y, m);
-            var optSum = incomeOptions.sumByIncome(incomes);   // 옵션은 빼고 투어 금액만 (옵션은 옵션별 통계)
-            long cashIncome = incomes.stream().mapToLong(i -> com.example.seoulcitytour.service.GuideIncomeMoney.cash(i, optSum.getOrDefault(i.getId(), 0L))).sum();
+            var optSum = incomeOptions.sumByIncome(incomes);   // 인삼 · 책 옵션만 빼고 (옵션별 통계에서 따로)
+            long cashIncome = incomes.stream().mapToLong(i -> com.example.seoulcitytour.service.GuideIncomeMoney.cash(i, optSum.getOrDefault(i.getId(), com.example.seoulcitytour.service.GuideIncomeMoney.Opt.NONE))).sum();
 
             // 현금 지출
             long cashExpense = expenseRepository.findByGuideUsernameAndYearAndMonthOrderByDateAsc(g.getUsername(), y, m)
@@ -645,7 +645,7 @@ public class GuideFormAdminController {
         var allIncomes = incomeRepository.findAll().stream()
                 .filter(i -> i.getYear() == y && i.getMonth() == m)
                 .toList();
-        var optSum = incomeOptions.sumByIncome(allIncomes);   // 옵션은 빼고 투어 금액만
+        var optSum = incomeOptions.sumByIncome(allIncomes);   // 인삼 · 책 옵션만 빼고
         var allExpenses = expenseRepository.findAll().stream()
                 .filter(e -> e.getYear() == y && e.getMonth() == m)
                 .toList();
@@ -661,8 +661,8 @@ public class GuideFormAdminController {
                 return d;
             });
             var d = byDate.get(date);
-            d.put("cashIncome", (long) d.get("cashIncome") + com.example.seoulcitytour.service.GuideIncomeMoney.cash(i, optSum.getOrDefault(i.getId(), 0L)));
-            d.put("cardIncome", (long) d.get("cardIncome") + com.example.seoulcitytour.service.GuideIncomeMoney.card(i, optSum.getOrDefault(i.getId(), 0L)));
+            d.put("cashIncome", (long) d.get("cashIncome") + com.example.seoulcitytour.service.GuideIncomeMoney.cash(i, optSum.getOrDefault(i.getId(), com.example.seoulcitytour.service.GuideIncomeMoney.Opt.NONE)));
+            d.put("cardIncome", (long) d.get("cardIncome") + com.example.seoulcitytour.service.GuideIncomeMoney.card(i, optSum.getOrDefault(i.getId(), com.example.seoulcitytour.service.GuideIncomeMoney.Opt.NONE)));
         }
 
         for (var e : allExpenses) {

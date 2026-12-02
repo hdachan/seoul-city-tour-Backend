@@ -74,13 +74,18 @@ public class GuideIncomeOptionService {
         incomeRepository.deleteById(incomeId);
     }
 
-    /** 수입 번호별 옵션금액 합 (통계에서 옵션을 빼고 투어 금액만 셀 때) */
-    public Map<Long, Long> sumByIncome(List<GuideIncome> incomes) {
-        Map<Long, Long> result = new java.util.HashMap<>();
+    /** 수입 번호별 옵션 합 (전부 / 인삼 · 책 / 나머지 현금 · 카드) – 현금 · 카드 계산은 GuideIncomeMoney */
+    public Map<Long, GuideIncomeMoney.Opt> sumByIncome(List<GuideIncome> incomes) {
+        Map<Long, GuideIncomeMoney.Opt> result = new java.util.HashMap<>();
         if (incomes.isEmpty()) return result;
         List<Long> ids = incomes.stream().map(GuideIncome::getId).toList();
         for (GuideIncomeOption o : optionRepository.findByIncomeIdInOrderByIdAsc(ids)) {
-            result.merge(o.getIncomeId(), o.getAmount() != null ? o.getAmount() : 0L, Long::sum);
+            long amt = o.getAmount() != null ? o.getAmount() : 0L;
+            boolean sep = GuideIncomeMoney.isSeparate(o.getOptionName());
+            GuideIncomeMoney.Opt add = new GuideIncomeMoney.Opt(amt, sep ? amt : 0L,
+                    sep ? 0L : o.cashPart(), sep ? 0L : o.cardPart());
+            result.merge(o.getIncomeId(), add, (a, b) -> new GuideIncomeMoney.Opt(a.all() + b.all(),
+                    a.separate() + b.separate(), a.keptCash() + b.keptCash(), a.keptCard() + b.keptCard()));
         }
         return result;
     }
