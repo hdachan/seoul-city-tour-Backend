@@ -251,6 +251,8 @@ public class SalesAdminController {
     @jakarta.transaction.Transactional
     public ResponseEntity<?> saveNotes(@PathVariable Long drivingId,
                                        @RequestBody java.util.List<Map<String, String>> items) {
+        var driving = drivingRepository.findById(drivingId).orElse(null);
+        String before = com.example.seoulcitytour.service.AuditService.notesText(noteRepository.findByDrivingIdOrderBySortOrderAsc(drivingId));
         noteRepository.deleteByDrivingId(drivingId);
         try {
             for (int i = 0; i < items.size(); i++) {
@@ -263,6 +265,10 @@ public class SalesAdminController {
                 setField(note, "sortOrder", i);
                 noteRepository.save(note);
             }
+            // 📜 비고 전 → 후 기록
+            var audit = com.example.seoulcitytour.service.AuditService.get();
+            if (audit != null) audit.drivingNotesChanged(driving, before,
+                    com.example.seoulcitytour.service.AuditService.notesText(noteRepository.findByDrivingIdOrderBySortOrderAsc(drivingId)));
         } catch (Exception e) {
             return ResponseEntity.internalServerError().body(Map.of("error", e.getMessage()));
         }

@@ -5,6 +5,12 @@ import com.example.seoulcitytour.entity.GuideDailyFee;
 import com.example.seoulcitytour.entity.GuideExpense;
 import com.example.seoulcitytour.entity.GuideIncome;
 import com.example.seoulcitytour.entity.GuideMonthLock;
+import com.example.seoulcitytour.entity.SalesCategory;
+import com.example.seoulcitytour.entity.SalesDailyNote;
+import com.example.seoulcitytour.entity.SalesDriving;
+import com.example.seoulcitytour.entity.SalesHoliday;
+import com.example.seoulcitytour.entity.SalesMonthLock;
+import com.example.seoulcitytour.entity.SalesReceipt;
 import com.example.seoulcitytour.entity.User;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
@@ -32,7 +38,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 📜 기록 남기기 (개발자만 봄)
- *  - CHANGE (6개월): 수입 · 지출 · 일비 · 옵션 · 달 잠금 · 계정이 바뀐 것 – 누가 · 누구 것을 · 전 값 → 바뀐 값
+ *  - CHANGE (6개월): 수입 · 지출 · 일비 · 옵션 · 달 잠금 · 계정 · 영업(운행 · 비고 · 영수증 · 메모 · 휴무 · 잠금 · 카테고리)이 바뀐 것 – 누가 · 누구 것을 · 전 값 → 바뀐 값
  *  - ACCESS (30일): 로그인 실패 · 막힘, 권한 없는 요청, 잘못된 · 만료된 토큰
  *  - 기록이 실패해도 원래 저장은 그대로 되게 (예외는 삼킴)
  *  - 비밀번호 · 카드번호는 값 없이 "바뀜"만
@@ -88,9 +94,43 @@ public class AuditService {
         LABELS.put("active", "사용");
         LABELS.put("password", "비밀번호");
         LABELS.put("cardNumber", "카드번호");
+        // 영업
+        LABELS.put("salesUsername", "영업");
+        LABELS.put("type", "구분");
+        LABELS.put("category", "카테고리");
+        LABELS.put("content", "내용");
+        LABELS.put("destination", "도착지");
+        LABELS.put("departureTime", "출발");
+        LABELS.put("arrivalTime", "도착");
+        LABELS.put("meterReading", "미터기");
+        LABELS.put("purpose", "용무");
+        LABELS.put("fuelAmount", "주유량(L)");
+        LABELS.put("fuelUnitPrice", "단가");
+        LABELS.put("fuelCost", "주유 금액");
+        LABELS.put("supplyAmount", "공급가");
+        LABELS.put("vat", "부가세");
+        LABELS.put("businessNumber", "사업자번호");
+        LABELS.put("companyName", "상호");
+        LABELS.put("reason", "사유");
+        LABELS.put("weekNum", "주");
+    }
+    private static final Set<String> SALES = Set.of("운행", "영수증", "영업 메모", "휴무", "영업 잠금", "영업 카테고리");
+
+    // 종류마다 다르게 부르는 칸
+    private static String label(String type, String key) {
+        if ("note".equals(key) && "영업 메모".equals(type)) return "메모";
+        if ("note".equals(key) && SALES.contains(type)) return "비고";
+        if ("amount".equals(key) && "영수증".equals(type)) return "금액 / 주유량";
+        if ("name".equals(key) && "영업 카테고리".equals(type)) return "카테고리";
+        return LABELS.get(key);
+    }
+    private static boolean isMoney(String type, String key) {
+        if ("amount".equals(key) && "영수증".equals(type)) return false; // 단위가 L 일 수도 있음
+        return MONEY.contains(key);
     }
     private static final Set<String> MONEY = Set.of(
-            "amount", "childAmount", "totalAmount", "cashAmount", "cardAmount", "optionCash", "optionCard");
+            "amount", "childAmount", "totalAmount", "cashAmount", "cardAmount", "optionCash", "optionCard",
+            "fuelUnitPrice", "fuelCost", "supplyAmount", "vat");
     private static final Set<String> SECRET = Set.of("password", "cardNumber");
     private static final Set<String> BOOL = Set.of("locked", "active");
 
@@ -101,6 +141,12 @@ public class AuditService {
         if (e instanceof GuideDailyFee) return "일비";
         if (e instanceof GuideMonthLock) return "잠금";
         if (e instanceof User) return "계정";
+        if (e instanceof SalesDriving) return "운행";
+        if (e instanceof SalesReceipt) return "영수증";
+        if (e instanceof SalesDailyNote) return "영업 메모";
+        if (e instanceof SalesHoliday) return "휴무";
+        if (e instanceof SalesMonthLock) return "영업 잠금";
+        if (e instanceof SalesCategory) return "영업 카테고리";
         return null;
     }
     private static String tableOf(Object e) {
@@ -109,6 +155,12 @@ public class AuditService {
         if (e instanceof GuideDailyFee) return "guide_daily_fee";
         if (e instanceof GuideMonthLock) return "guide_month_lock";
         if (e instanceof User) return "users";
+        if (e instanceof SalesDriving) return "sales_driving";
+        if (e instanceof SalesReceipt) return "sales_receipt";
+        if (e instanceof SalesDailyNote) return "sales_daily_note";
+        if (e instanceof SalesHoliday) return "sales_holiday";
+        if (e instanceof SalesMonthLock) return "sales_month_lock";
+        if (e instanceof SalesCategory) return "sales_category";
         return null;
     }
 
@@ -119,7 +171,7 @@ public class AuditService {
             if (type == null) return;
             Map<String, Object> f = fields(e);
             String action = switch (type) {
-                case "잠금" -> isTrue(f.get("locked")) ? "잠금" : "잠금 풀기";
+                case "잠금", "영업 잠금" -> isTrue(f.get("locked")) ? "잠금" : "잠금 풀기";
                 case "계정" -> "계정 만들기";
                 default -> "추가";
             };
@@ -141,12 +193,12 @@ public class AuditService {
                 Object a = before.get(key), b = now.get(key);
                 if (norm(a).equals(norm(b))) continue;
                 lines.add(SECRET.contains(key)
-                        ? LABELS.get(key) + ": 바뀜"
-                        : LABELS.get(key) + ": " + show(key, a) + " → " + show(key, b));
+                        ? label(type, key) + ": 바뀜"
+                        : label(type, key) + ": " + show(type, key, a) + " → " + show(type, key, b));
             }
             if (lines.isEmpty()) return;
             String action = "수정";
-            if ("잠금".equals(type)) action = isTrue(now.get("locked")) ? "잠금" : "잠금 풀기";
+            if ("잠금".equals(type) || "영업 잠금".equals(type)) action = isTrue(now.get("locked")) ? "잠금" : "잠금 풀기";
             if ("계정".equals(type) && isTrue(before.get("active")) && !isTrue(now.get("active"))) action = "계정 삭제";
             change(targetOf(type, now), action, type, id, summary(type, now), String.join("\n", lines));
         } catch (Exception ex) { log.warn("기록 실패 (수정): {}", ex.getMessage()); }
@@ -160,7 +212,7 @@ public class AuditService {
             List<String> lines = new ArrayList<>();
             for (String key : LABELS.keySet()) {
                 if (!f.containsKey(key) || SECRET.contains(key) || norm(f.get(key)).isEmpty()) continue;
-                lines.add(LABELS.get(key) + ": " + show(key, f.get(key)));
+                lines.add(label(type, key) + ": " + show(type, key, f.get(key)));
             }
             change(targetOf(type, f), "삭제", type, idOf(f), summary(type, f), String.join("\n", lines));
         } catch (Exception ex) { log.warn("기록 실패 (삭제): {}", ex.getMessage()); }
@@ -174,6 +226,23 @@ public class AuditService {
             change(income.getGuideUsername(), "옵션 변경", "수입", income.getId(), summary("수입", f),
                     "옵션: " + before + " → " + after);
         } catch (Exception ex) { log.warn("기록 실패 (옵션): {}", ex.getMessage()); }
+    }
+
+    // ── 운행 비고 (지우고 다시 넣는 방식이라 전 / 후 글자로 비교) ──
+    public void drivingNotesChanged(SalesDriving driving, String before, String after) {
+        try {
+            if (driving == null || before.equals(after)) return;
+            Map<String, Object> f = fields(driving);
+            change(driving.getSalesUsername(), "비고 변경", "운행", driving.getId(), summary("운행", f),
+                    "비고: " + before + " → " + after);
+        } catch (Exception ex) { log.warn("기록 실패 (운행 비고): {}", ex.getMessage()); }
+    }
+
+    /** 운행 비고 목록 → 한 줄 글자 ("09:10 거래처 방문 / 메모") */
+    public static String notesText(List<com.example.seoulcitytour.entity.SalesDrivingNote> notes) {
+        List<String> out = new ArrayList<>();
+        for (var n : notes) out.add((n.getTime() == null || n.getTime().isBlank() ? "" : n.getTime() + " ") + n.getContent());
+        return out.isEmpty() ? "(없음)" : String.join(" / ", out);
     }
 
     // ── 직접 부르는 기록 ──
@@ -260,12 +329,25 @@ public class AuditService {
             case "일비" -> join(date(f), money(f.get("amount")));
             case "잠금" -> s(f, "year") + "년 " + s(f, "month") + "월 " + (isTrue(f.get("locked")) ? "잠금" : "잠금 풀기");
             case "계정" -> s(f, "username") + (s(f, "name").isEmpty() ? "" : " (" + s(f, "name") + ")") + " · " + s(f, "role");
+            case "운행" -> join(date(f), s(f, "type"), s(f, "destination"), s(f, "purpose"),
+                    f.get("meterReading") == null ? "" : "미터기 " + s(f, "meterReading"),
+                    f.get("fuelCost") == null ? "" : "주유 " + money(f.get("fuelCost")));
+            case "영수증" -> join(date(f), s(f, "category"), s(f, "content"), s(f, "companyName"),
+                    "L".equals(s(f, "unit")) ? s(f, "amount") + "L" : money(f.get("totalAmount")));
+            case "영업 메모" -> join(date(f), cut(s(f, "note"), 40));
+            case "휴무" -> join(date(f), s(f, "reason"));
+            case "영업 잠금" -> s(f, "year") + "년 " + s(f, "month") + "월 "
+                    + ("0".equals(s(f, "weekNum")) ? "전체 " : s(f, "weekNum") + "주 ")
+                    + (isTrue(f.get("locked")) ? "잠금" : "잠금 풀기");
+            case "영업 카테고리" -> s(f, "name");
             default -> "";
         };
     }
 
     private static String targetOf(String type, Map<String, Object> f) {
-        return "계정".equals(type) ? s(f, "username") : s(f, "guideUsername");
+        if ("계정".equals(type)) return s(f, "username");
+        if (SALES.contains(type)) return f.get("salesUsername") == null ? null : s(f, "salesUsername");
+        return s(f, "guideUsername");
     }
 
     private static String date(Map<String, Object> f) {
@@ -290,9 +372,9 @@ public class AuditService {
         catch (Exception e) { return v + "원"; }
     }
 
-    private static String show(String key, Object v) {
+    private static String show(String type, String key, Object v) {
         if (norm(v).isEmpty()) return "(없음)";
-        if (MONEY.contains(key)) return money(v);
+        if (isMoney(type, key)) return money(v);
         if (BOOL.contains(key)) return isTrue(v) ? "예" : "아니오";
         return norm(v);
     }

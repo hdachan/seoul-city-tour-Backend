@@ -157,6 +157,7 @@ public class SalesFormController {
         if (driving == null || !driving.getSalesUsername().equals(viewAs.who(auth)))
             return ResponseEntity.badRequest().body(Map.of("error", "권한이 없습니다."));
 
+        String before = com.example.seoulcitytour.service.AuditService.notesText(noteRepository.findByDrivingIdOrderBySortOrderAsc(drivingId));
         noteRepository.deleteByDrivingId(drivingId);
         try {
             for (int i = 0; i < items.size(); i++) {
@@ -169,6 +170,10 @@ public class SalesFormController {
                 setField(note, "sortOrder", i);
                 noteRepository.save(note);
             }
+            // 📜 비고 전 → 후 기록
+            var audit = com.example.seoulcitytour.service.AuditService.get();
+            if (audit != null) audit.drivingNotesChanged(driving, before,
+                    com.example.seoulcitytour.service.AuditService.notesText(noteRepository.findByDrivingIdOrderBySortOrderAsc(drivingId)));
         } catch (Exception e) {
             return ResponseEntity.internalServerError().body(Map.of("error", e.getMessage()));
         }
