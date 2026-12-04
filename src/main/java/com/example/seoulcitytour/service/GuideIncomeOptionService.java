@@ -45,6 +45,7 @@ public class GuideIncomeOptionService {
         set(income, "totalAmount", base + sum);
         set(income, "optionCash", cash);
         set(income, "optionCard", card);
+        String before = income.getId() == null ? "(없음)" : optionText(optionRepository.findByIncomeIdOrderByIdAsc(income.getId()));
         incomeRepository.save(income);
 
         optionRepository.deleteByIncomeId(income.getId());
@@ -53,6 +54,17 @@ public class GuideIncomeOptionService {
             optionRepository.save(new GuideIncomeOption(income.getId(), o.getOptionName(), o.getAmount(), o.getPaymentType(),
                     o.getCashAmount(), o.getCardAmount()));
         }
+        AuditService audit = AuditService.get();
+        if (audit != null) audit.optionsChanged(income, before, optionText(options));
+    }
+
+    // 📜 기록용 옵션 글자: "기타 우산 3,000원(현금), JSA 10,000원(카드)"
+    private static String optionText(List<GuideIncomeOption> options) {
+        if (options.isEmpty()) return "(없음)";
+        List<String> out = new ArrayList<>();
+        for (GuideIncomeOption o : options)
+            out.add(o.getOptionName() + " " + String.format("%,d원", o.getAmount() == null ? 0L : o.getAmount()) + "(" + o.getPaymentType() + ")");
+        return String.join(", ", out);
     }
 
     /** 완불 대표자 여러 명: 사람마다 한 건 + 그 사람 옵션. 전부 저장되거나 전부 안 됨 */
@@ -147,7 +159,9 @@ public class GuideIncomeOptionService {
     }
 
     private static long num(Object v) {
-        return (v != null && !v.toString().isBlank()) ? Long.parseLong(v.toString()) : 0L;
+        long n = (v != null && !v.toString().isBlank()) ? Long.parseLong(v.toString()) : 0L;
+        if (n < 0) throw new IllegalArgumentException("금액 · 인원은 0 이상으로 입력해주세요.");
+        return n;
     }
 
     private static void set(Object obj, String fieldName, Object value) throws Exception {

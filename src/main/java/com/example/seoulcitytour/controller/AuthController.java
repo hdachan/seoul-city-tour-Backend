@@ -26,6 +26,7 @@ public class AuthController {
     private final TabPermissionRepository tabPermissionRepository;
     private final InputValidator          validator;
     private final com.example.seoulcitytour.service.UserService userService;
+    private final com.example.seoulcitytour.service.LoginAttemptLimiter loginLimiter;
 
     // ── 내 비밀번호 변경 (로그인한 누구나, 현재 비밀번호 확인) ──
     @PostMapping("/change-password")
@@ -59,13 +60,24 @@ public class AuthController {
         if (!validator.isValidUsername(username))
             return ResponseEntity.badRequest().body(Map.of("error", "아이디 형식이 올바르지 않습니다."));
 
+        // 아이디별 실패 제한 (IP를 바꿔가며 맞혀 보는 것 막기)
+        long wait = loginLimiter.blockedSeconds(username);
+        if (wait > 0) {
+            accessLog(username, "로그인 막힘", "아이디별 5번 틀림 · " + username);
+            return ResponseEntity.status(429).body(Map.of("error",
+                    "비밀번호를 여러 번 틀려서 잠시 막혔습니다. " + wait + "초 후 다시 시도해주세요."));
+        }
+
         try {
             authenticationManager.authenticate(
                     new UsernamePasswordAuthenticationToken(username, password)
             );
         } catch (BadCredentialsException e) {
+            loginLimiter.fail(username);
+            accessLog(username, "로그인 실패", "비밀번호 틀림 · " + username);
             return ResponseEntity.status(401).body(Map.of("error", "아이디 또는 비밀번호가 틀렸습니다."));
         }
+        loginLimiter.reset(username);
 
         var user = userRepository.findByUsername(username).orElseThrow();
         // 로그인 유지 체크 → 30일 토큰
@@ -83,5 +95,15 @@ public class AuthController {
                 "name",        user.getName() != null ? user.getName() : username,
                 "allowedTabs", allowedTabs
         ));
+    }
+
+    // 🔐 접근 시도 기록 (로그인 실패 · 막힘)
+    private void accessLog(String username, String action, String summary) {
+        var audit = com.example.seoulcitytour.service.AuditService.get();
+        if (audit == null) return;
+        var attrs = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        String ip = attrs instanceof org.springframework.web.context.request.ServletRequestAttributes sra
+                ? com.example.seoulcitytour.config.ClientIp.of(sra.getRequest()) : null;
+        audit.access(username, action, summary, ip, null);
     }
 }

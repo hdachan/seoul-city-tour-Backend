@@ -498,13 +498,18 @@ public class GuideFormController {
         } catch (Exception e) { return ResponseEntity.badRequest().body(Map.of("error", e.getMessage())); }
     }
 
+    // 금액 · 인원 – 음수는 거절 (음수 수입으로 현금 합계를 줄이지 못하게)
     private long parseL(Map<String, Object> body, String key) {
         Object v = body.get(key);
-        return (v != null && !v.toString().isBlank()) ? Long.parseLong(v.toString()) : 0L;
+        long n = (v != null && !v.toString().isBlank()) ? Long.parseLong(v.toString()) : 0L;
+        if (n < 0) throw new IllegalArgumentException("금액 · 인원은 0 이상으로 입력해주세요.");
+        return n;
     }
     private int parseI(Map<String, Object> body, String key) {
         Object v = body.get(key);
-        return (v != null && !v.toString().isBlank()) ? Integer.parseInt(v.toString()) : 0;
+        int n = (v != null && !v.toString().isBlank()) ? Integer.parseInt(v.toString()) : 0;
+        if (n < 0) throw new IllegalArgumentException("금액 · 인원은 0 이상으로 입력해주세요.");
+        return n;
     }
     private void setField(Object obj, String fieldName, Object value) throws Exception {
         Field field = obj.getClass().getDeclaredField(fieldName);

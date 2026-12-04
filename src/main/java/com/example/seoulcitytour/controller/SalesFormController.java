@@ -135,7 +135,12 @@ public class SalesFormController {
 
     // ── 비고 목록 조회 ──
     @GetMapping("/driving/{drivingId}/notes")
-    public ResponseEntity<?> getNotes(@PathVariable Long drivingId) {
+    @PreAuthorize("@salesViewAs.allowed(authentication)")
+    public ResponseEntity<?> getNotes(@PathVariable Long drivingId, Authentication auth) {
+        // 본인 운행 (대신 보기면 그 사람 운행) 비고만 – 번호만 바꿔서 남의 비고를 보지 못하게
+        var driving = drivingRepository.findById(drivingId).orElse(null);
+        if (driving == null || !driving.getSalesUsername().equals(viewAs.who(auth)))
+            return ResponseEntity.status(403).body(Map.of("error", "권한이 없습니다."));
         var notes = noteRepository.findByDrivingIdOrderBySortOrderAsc(drivingId);
         return ResponseEntity.ok(notes.stream()
                 .map(n -> Map.of("id", n.getId(), "content", n.getContent(), "time", n.getTime() != null ? n.getTime() : "", "sortOrder", n.getSortOrder()))

@@ -61,6 +61,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
         if (current > MAX_ATTEMPTS) {
             blockUntil.put(ip, now + BLOCK_DURATION);
+            var audit = com.example.seoulcitytour.service.AuditService.get();
+            if (audit != null) audit.access(null, "로그인 막힘", "같은 IP에서 5번 넘게 시도 (1분 차단)", ip, null);
             attempts.remove(ip);
             response.setStatus(429);
             response.setContentType("application/json;charset=UTF-8");
@@ -79,10 +81,6 @@ public class RateLimitFilter extends OncePerRequestFilter {
     }
 
     private String getClientIp(HttpServletRequest request) {
-        String ip = request.getHeader("X-Forwarded-For");
-        if (ip != null && !ip.isBlank()) return ip.split(",")[0].trim();
-        ip = request.getHeader("X-Real-IP");
-        if (ip != null && !ip.isBlank()) return ip;
-        return request.getRemoteAddr();
+        return ClientIp.of(request);
     }
 }

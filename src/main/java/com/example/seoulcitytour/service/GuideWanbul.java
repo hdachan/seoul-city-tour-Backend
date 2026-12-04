@@ -59,7 +59,9 @@ public final class GuideWanbul {
 
     private static int count(Map<String, Object> rep, String key) {
         Object v = rep.get(key);
-        return (v != null && !v.toString().isBlank()) ? Integer.parseInt(v.toString()) : 0;
+        int n = (v != null && !v.toString().isBlank()) ? Integer.parseInt(v.toString()) : 0;
+        if (n < 0) throw new IllegalArgumentException("금액 · 인원은 0 이상으로 입력해주세요.");
+        return n;
     }
 
     private static void set(Object obj, String fieldName, Object value) throws Exception {

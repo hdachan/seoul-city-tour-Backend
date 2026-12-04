@@ -5,6 +5,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 @Entity
+@EntityListeners(com.example.seoulcitytour.service.AuditListener.class) // 📜 바뀔 때마다 기록
 @Table(name = "guide_month_lock",
        uniqueConstraints = @UniqueConstraint(columnNames = {"guide_username", "year", "month"}))
 @Getter
