@@ -27,8 +27,7 @@ public class DevController {
             Map.of("id", "settlement",  "label", "💰 업체별 정산"),
             Map.of("id", "ginseng",     "label", "🌿 인삼 매출"),
             Map.of("id", "guide-admin", "label", "📂 가이드 정산관리"),
-            Map.of("id", "guide-admin-stats", "label", "📊 가이드 정산 통계"),
-            Map.of("id", "guide-detail-stats", "label", "🔎 가이드 상세 통계"),
+            Map.of("id", "guide-admin-stats", "label", "📊 가이드 정산 통계"),   // 🔎 가이드 상세 통계도 여기로 합침
             Map.of("id", "sales-admin", "label", "📊 영업 정산관리"),
             Map.of("id", "sales-admin-stats", "label", "📈 영업 정산 통계"),
             Map.of("id", "guide-form",  "label", "📝 가이드 정산"),
@@ -37,6 +36,11 @@ public class DevController {
             Map.of("id", "admin",       "label", "👥 계정 관리"),
             Map.of("id", "requests",    "label", "📢 공지 · 요청")
     );
+
+    // 🔎 가이드 상세 통계는 📊 가이드 정산 통계로 합침 (예전에 저장된 권한도 📊 로 보여줌)
+    private static String mergedTab(String tabId) {
+        return "guide-detail-stats".equals(tabId) ? "guide-admin-stats" : tabId;
+    }
 
     // ── 탭 목록 (ADMIN, DEV 모두 접근 가능) ──
     @GetMapping("/tabs")
@@ -52,7 +56,7 @@ public class DevController {
         var roles = userRoleRepository.findByActiveTrueOrderByDisplayNameAsc();
         return ResponseEntity.ok(roles.stream().map(r -> {
             var tabs = tabPermissionRepository.findByRoleKey(r.getRoleKey())
-                    .stream().map(TabPermission::getTabId).toList();
+                    .stream().map(TabPermission::getTabId).map(DevController::mergedTab).distinct().toList();
             return Map.of(
                     "id",          r.getId(),
                     "roleKey",     r.getRoleKey(),
@@ -136,7 +140,7 @@ public class DevController {
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<?> getPermissions(@PathVariable String roleKey) {
         var tabs = tabPermissionRepository.findByRoleKey(roleKey)
-                .stream().map(TabPermission::getTabId).toList();
+                .stream().map(TabPermission::getTabId).map(DevController::mergedTab).distinct().toList();
         return ResponseEntity.ok(Map.of("roleKey", roleKey, "allowedTabs", tabs));
     }
 
