@@ -51,7 +51,8 @@ public class DevController {
 
     // ── 역할 목록 (ADMIN도 읽기 가능 - 계정 관리에서 역할 목록 사용) ──
     @GetMapping("/roles")
-    @PreAuthorize("hasAnyRole('ADMIN', 'DEV')")
+    // 계정 관리 화면의 역할 고르기에도 씀 – 👥 계정 관리 권한이 있는 역할도 조회 가능
+    @PreAuthorize("@tabPermissionService.hasAccess(authentication, 'admin')")
     public ResponseEntity<?> getRoles() {
         var roles = userRoleRepository.findByActiveTrueOrderByDisplayNameAsc();
         return ResponseEntity.ok(roles.stream().map(r -> {

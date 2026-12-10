@@ -51,7 +51,7 @@ public class SecurityConfig {
 
                         // DEV 조회 권한
                         .requestMatchers(HttpMethod.GET, "/api/dev/roles")
-                        .hasAnyRole("ADMIN", "DEV")
+                        .authenticated()   // 누가 볼 수 있는지는 DevController 의 @PreAuthorize 에서
 
                         .requestMatchers(HttpMethod.GET, "/api/dev/tabs")
                         .hasAnyRole("ADMIN", "DEV")

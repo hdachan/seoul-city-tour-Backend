@@ -45,6 +45,7 @@ public class SalesAdminController {
     public ResponseEntity<?> getSalesUsers() {
         return ResponseEntity.ok(userRepository.findByActiveTrueOrderByNameAsc().stream()
                 .filter(u -> "ROLE_SALES".equals(u.getRole()))
+                .filter(u -> !u.isResigned())
                 .map(u -> Map.of(
                         "username",   u.getUsername(),
                         "name",       u.getName() != null ? u.getName() : u.getUsername(),
@@ -56,7 +57,9 @@ public class SalesAdminController {
     @GetMapping("/summary")
     public ResponseEntity<?> getSummary(@RequestParam Integer year, @RequestParam Integer month) {
         var users = userRepository.findByActiveTrueOrderByNameAsc().stream()
-                .filter(u -> "ROLE_SALES".equals(u.getRole())).toList();
+                .filter(u -> "ROLE_SALES".equals(u.getRole()))
+                .filter(u -> u.workedIn(year, month))   // 퇴사자는 퇴사한 달까지만
+                .toList();
         return ResponseEntity.ok(users.stream().map(u -> {
             var driving = drivingRepository.findBySalesUsernameAndYearAndMonthOrderByDateAscIdAsc(u.getUsername(), year, month);
             var receipts = receiptRepository.findBySalesUsernameAndYearAndMonthOrderByDateAsc(u.getUsername(), year, month);
@@ -213,6 +216,7 @@ public class SalesAdminController {
                 return ResponseEntity.badRequest().body(Map.of("error", "year · month · locked 가 필요합니다."));
             var users = userRepository.findByActiveTrueOrderByNameAsc().stream()
                     .filter(u -> "ROLE_SALES".equals(u.getRole()))
+                    .filter(u -> u.workedIn(year, month))
                     .filter(u -> one == null || one.isBlank() || one.equals(u.getUsername()))
                     .toList();
             if (one != null && !one.isBlank() && users.isEmpty())

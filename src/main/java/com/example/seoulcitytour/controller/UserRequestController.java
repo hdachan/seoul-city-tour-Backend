@@ -37,6 +37,7 @@ public class UserRequestController {
     public ResponseEntity<?> getTargets() {
         return ResponseEntity.ok(userRepository.findByActiveTrueOrderByNameAsc().stream()
                 .filter(u -> !SENDER_ROLES.contains(u.getRole()))
+                .filter(u -> !u.isResigned())
                 .map(u -> Map.of(
                         "username", u.getUsername(),
                         "name",     u.getName() != null ? u.getName() : u.getUsername(),

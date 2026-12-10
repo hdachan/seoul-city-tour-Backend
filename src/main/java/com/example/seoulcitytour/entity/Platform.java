@@ -21,6 +21,9 @@ public class Platform {
     private String region;   // 국내 / 해외
 
     @Column
+    private String country;  // 국적 (예: 한국 · 일본 · 중국)
+
+    @Column
     private String memo;     // 기본 비고 (매월 불러옴)
 
     @Column(nullable = false)

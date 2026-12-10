@@ -39,6 +39,7 @@ public class SalesWeekLockScheduler {
 
         var salesUsers = userRepository.findByActiveTrueOrderByNameAsc().stream()
                 .filter(u -> "ROLE_SALES".equals(u.getRole()))
+                .filter(u -> u.workedIn(year, month))
                 .toList();
 
         List<WeekRange> weeks = getWeeksOfMonth(year, month);

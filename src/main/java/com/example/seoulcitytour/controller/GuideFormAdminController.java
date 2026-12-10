@@ -42,6 +42,7 @@ public class GuideFormAdminController {
     public ResponseEntity<?> getGuides() {
         return ResponseEntity.ok(userRepository.findByActiveTrueOrderByNameAsc().stream()
                 .filter(u -> "ROLE_GUIDE".equals(u.getRole()))
+                .filter(u -> !u.isResigned())
                 .map(u -> Map.of(
                         "username", u.getUsername(),
                         "name",     u.getName() != null ? u.getName() : u.getUsername()
@@ -125,6 +126,7 @@ public class GuideFormAdminController {
     public ResponseEntity<?> getSummary(@RequestParam Integer year, @RequestParam Integer month) {
         var guides = userRepository.findByActiveTrueOrderByNameAsc().stream()
                 .filter(u -> "ROLE_GUIDE".equals(u.getRole()))
+                .filter(u -> u.workedIn(year, month))   // 퇴사자는 퇴사한 달까지만
                 .toList();
 
         var result = guides.stream().map(g -> {
@@ -139,7 +141,8 @@ public class GuideFormAdminController {
                     "expenseCount",  expenseCount,
                     "dailyFeeCount", dailyFeeCount,
                     "hasData",       (incomeCount + expenseCount + dailyFeeCount) > 0,
-                    "locked",        locked
+                    "locked",        locked,
+                    "resignedAt",    g.getResignedAt() != null ? g.getResignedAt().toString() : ""
             );
         }).toList();
 
@@ -555,6 +558,7 @@ public class GuideFormAdminController {
 
         var guides = userRepository.findByActiveTrueOrderByNameAsc().stream()
                 .filter(u -> "ROLE_GUIDE".equals(u.getRole()))
+                .filter(u -> u.workedIn(y, m))   // 퇴사자는 퇴사한 달까지만
                 .toList();
 
         var result = guides.stream().map(g -> {

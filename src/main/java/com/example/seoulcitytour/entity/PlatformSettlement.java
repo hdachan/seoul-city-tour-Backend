@@ -29,4 +29,11 @@ public class PlatformSettlement {
 
     @Column
     private String memo;
+
+    // 인보이스 발행 여부 · 결제(입금) 여부 – 그 달 기준
+    @Column
+    private Boolean invoiceIssued = false;
+
+    @Column
+    private Boolean paid = false;
 }

@@ -26,6 +26,11 @@ public class CustomUserDetailsService implements UserDetailsService {
             throw new UsernameNotFoundException("비활성화된 계정입니다: " + username);
         }
 
+        // 퇴사한 계정은 로그인 불가 (기록은 그대로 남음)
+        if (user.isResigned()) {
+            throw new UsernameNotFoundException("퇴사한 계정입니다: " + username);
+        }
+
         return new org.springframework.security.core.userdetails.User(
                 user.getUsername(),
                 user.getPassword(),

@@ -30,6 +30,7 @@ public class SettlementController {
                         "id",     p.getId(),
                         "name",   p.getName(),
                         "region", p.getRegion() != null ? p.getRegion() : "",
+                        "country", p.getCountry() != null ? p.getCountry() : "",
                         "memo",   p.getMemo()   != null ? p.getMemo()   : ""
                 ))
                 .toList();
@@ -43,6 +44,7 @@ public class SettlementController {
             Platform p = new Platform();
             setField(p, "name",   ((String) body.get("name")).trim());
             setField(p, "region", body.getOrDefault("region", "국내"));
+            setField(p, "country", country(body));
             setField(p, "memo",   body.getOrDefault("memo", ""));
             setField(p, "active", true);
             platformRepository.save(p);
@@ -60,6 +62,7 @@ public class SettlementController {
             Platform p = platformRepository.findById(id).orElseThrow();
             setField(p, "name",   ((String) body.get("name")).trim());
             setField(p, "region", body.getOrDefault("region", "국내"));
+            if (body.containsKey("country")) setField(p, "country", country(body));
             setField(p, "memo",   body.getOrDefault("memo", ""));
             platformRepository.save(p);
             return ResponseEntity.ok(Map.of("message", "수정되었습니다."));
@@ -96,6 +99,9 @@ public class SettlementController {
                     "platformId", p.getId(),
                     "name",       p.getName(),
                     "region",     p.getRegion() != null ? p.getRegion() : "국내",
+                    "country",    p.getCountry() != null ? p.getCountry() : "",
+                    "invoiceIssued", settlement != null && Boolean.TRUE.equals(settlement.getInvoiceIssued()),
+                    "paid",       settlement != null && Boolean.TRUE.equals(settlement.getPaid()),
                     "memo",       settlement != null && settlement.getMemo() != null
                                     ? settlement.getMemo()
                                     : (p.getMemo() != null ? p.getMemo() : ""),
@@ -150,6 +156,46 @@ public class SettlementController {
                         "memo",   s.getMemo() != null ? s.getMemo() : ""
                 )).toList();
         return ResponseEntity.ok(list);
+    }
+
+    // ── 인보이스 발행 · 결제 여부 바꾸기 { platformId, year, month, field: "invoiceIssued" | "paid", value } ──
+    //    그 달 정산 줄이 없으면 금액 0 으로 새로 만듦
+    @PostMapping("/status")
+    public ResponseEntity<?> saveStatus(@RequestBody Map<String, Object> body) {
+        try {
+            String field = String.valueOf(body.get("field"));
+            if (!field.equals("invoiceIssued") && !field.equals("paid"))
+                return ResponseEntity.badRequest().body(Map.of("error", "바꿀 수 없는 항목입니다."));
+            Long    platformId = Long.parseLong(body.get("platformId").toString());
+            Integer year       = Integer.parseInt(body.get("year").toString());
+            Integer month      = Integer.parseInt(body.get("month").toString());
+            boolean value      = Boolean.parseBoolean(String.valueOf(body.get("value")));
+
+            Platform platform = platformRepository.findById(platformId).orElseThrow();
+            PlatformSettlement ps = settlementRepository
+                    .findByPlatformIdAndYearAndMonth(platformId, year, month)
+                    .orElse(null);
+            if (ps == null) {
+                ps = new PlatformSettlement();
+                setField(ps, "platform", platform);
+                setField(ps, "year",     year);
+                setField(ps, "month",    month);
+                setField(ps, "amount",   0L);
+                setField(ps, "memo",     platform.getMemo() != null ? platform.getMemo() : "");
+            }
+            setField(ps, field, value);
+            settlementRepository.save(ps);
+            return ResponseEntity.ok(Map.of("message", "저장되었습니다."));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(Map.of("error", "저장 실패: " + e.getMessage()));
+        }
+    }
+
+    private static String country(Map<String, Object> body) {
+        Object c = body.get("country");
+        if (c == null) return "";
+        String s = c.toString().trim();
+        return s.length() > 30 ? s.substring(0, 30) : s;
     }
 
     private void setField(Object obj, String fn, Object val) throws Exception {

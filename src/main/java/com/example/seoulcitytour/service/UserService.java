@@ -101,6 +101,27 @@ public class UserService {
         userRepository.save(user);
     }
 
+    // 퇴사 처리 (date = 퇴사일, 오늘까지만) / 복귀 (date = null)
+    //  - 기록은 그대로 · 퇴사하면 바로 로그인 불가 · 퇴사한 달까지만 정산 목록에 보임
+    //  - 관리자 · 개발자 계정은 개발자만 · 내 계정은 불가 · 마지막 관리자/개발자는 불가
+    public void setResigned(Long id, java.time.LocalDate date, String callerUsername, String callerRole) {
+        User user = userRepository.findById(id)
+                .filter(User::getActive)
+                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 계정입니다."));
+        if (isPrivileged(user.getRole()) && !DEV.equals(callerRole))
+            throw new IllegalArgumentException("관리자·개발자 계정은 개발자만 바꿀 수 있습니다.");
+        if (user.getUsername().equals(callerUsername))
+            throw new IllegalArgumentException("내 계정은 퇴사 처리할 수 없습니다.");
+        if (date != null) {
+            if (date.isAfter(java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul"))))
+                throw new IllegalArgumentException("퇴사일은 오늘까지만 고를 수 있습니다.");
+            if (!user.isResigned()) checkNotLast(user, "퇴사 처리할");
+        }
+        try { setField(user, "resignedAt", date); }
+        catch (Exception e) { throw new RuntimeException("변경 실패", e); }
+        userRepository.save(user);
+    }
+
     // 소프트 삭제 - 관리자·개발자 계정은 개발자만, 내 계정 · 마지막 관리자/개발자는 불가
     public void deleteUser(Long id, String callerUsername, String callerRole) {
         User user = userRepository.findById(id)
@@ -142,6 +163,7 @@ public class UserService {
     private void checkNotLast(User user, String action) {
         if (!isPrivileged(user.getRole())) return;
         long same = userRepository.findByActiveTrueOrderByNameAsc().stream()
+                .filter(u -> !u.isResigned())
                 .filter(u -> user.getRole().equals(u.getRole()))
                 .count();
         if (same <= 1) {

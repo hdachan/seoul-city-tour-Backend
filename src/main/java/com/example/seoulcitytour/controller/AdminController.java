@@ -13,7 +13,8 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/admin")
-@PreAuthorize("hasAnyRole('ADMIN', 'DEV')")
+// 관리자 · 개발자 + 권한 설정에서 👥 계정 관리(admin)가 켜진 역할
+@PreAuthorize("@tabPermissionService.hasAccess(authentication, 'admin')")
 @RequiredArgsConstructor
 public class AdminController {
 
@@ -32,7 +33,8 @@ public class AdminController {
                 "username", u.getUsername(),
                 "name",     u.getName() != null ? u.getName() : "",
                 "role",     u.getRole(),
-                "me",       u.getUsername().equals(auth.getName())
+                "me",       u.getUsername().equals(auth.getName()),
+                "resignedAt", u.getResignedAt() != null ? u.getResignedAt().toString() : ""
         )).toList());
     }
 
@@ -66,6 +68,21 @@ public class AdminController {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("error", "수정 실패: " + e.getMessage()));
+        }
+    }
+
+    // 퇴사 처리 { "date": "2026-12-10" } / 복귀 { "date": null }
+    @PutMapping("/users/{id}/resign")
+    public ResponseEntity<?> resign(@PathVariable Long id, @RequestBody Map<String, Object> body, Authentication auth) {
+        try {
+            Object d = body.get("date");
+            java.time.LocalDate date = d == null || d.toString().isBlank() ? null : java.time.LocalDate.parse(d.toString());
+            userService.setResigned(id, date, auth.getName(), roleOf(auth));
+            return ResponseEntity.ok(Map.of("message", date == null ? "복귀 처리했습니다." : "퇴사 처리했습니다."));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (java.time.DateTimeException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", "날짜 형식이 맞지 않습니다."));
         }
     }
 
