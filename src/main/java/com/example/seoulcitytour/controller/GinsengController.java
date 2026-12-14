@@ -9,11 +9,13 @@ import com.example.seoulcitytour.repository.GinsengSettingRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.lang.reflect.Field;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.HashSet;
 import java.util.Map;
 
 @RestController
@@ -62,8 +64,10 @@ public class GinsengController {
     @GetMapping("/guides/all")
     public ResponseEntity<?> getAllGuides() {
         var list = guideRepository.findAllByOrderByActiveDescNameAsc();
+        var sold = new HashSet<>(recordRepository.findGuideNamesWithSales());
         return ResponseEntity.ok(list.stream().map(g -> Map.of(
-                "id", g.getId(), "name", g.getName(), "active", g.getActive()
+                "id", g.getId(), "name", g.getName(), "active", g.getActive(),
+                "hasRecord", sold.contains(g.getName())   // 판매 기록이 있으면 삭제 불가 (비활성화만)
         )).toList());
     }
 
@@ -101,6 +105,21 @@ public class GinsengController {
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
+    }
+
+    // ── 가이드 삭제 (판매 기록이 있으면 막고 비활성화만) ──
+    @DeleteMapping("/guides/{id}")
+    @Transactional
+    public ResponseEntity<?> deleteGuide(@PathVariable Long id) {
+        GinsengGuide guide = guideRepository.findById(id).orElse(null);
+        if (guide == null)
+            return ResponseEntity.badRequest().body(Map.of("error", "가이드를 찾을 수 없습니다."));
+        if (recordRepository.existsByGuideNameAndCountNot(guide.getName(), 0.0))
+            return ResponseEntity.badRequest().body(Map.of("error", "판매 기록이 있어 삭제할 수 없습니다. 비활성화해 주세요."));
+
+        recordRepository.deleteByGuideName(guide.getName());   // 0개로 남은 빈 기록 정리
+        guideRepository.delete(guide);
+        return ResponseEntity.ok(Map.of("message", guide.getName() + " 삭제되었습니다."));
     }
 
     // ── 월별 기록 조회 ──
