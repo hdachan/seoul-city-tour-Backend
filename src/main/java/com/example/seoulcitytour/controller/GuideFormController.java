@@ -37,6 +37,7 @@ public class GuideFormController {
     private final GuideMonthLockRepository lockRepository;
 
     private final com.example.seoulcitytour.service.GuideMonthLockService monthLock;
+    private final com.example.seoulcitytour.service.GuideDailyMemoService dailyMemo;
 
     // 잠금은 그 기록이 속한 달 기준 (body 의 date, 없으면 오늘)
     private boolean isLocked(Authentication auth, Map<String, Object> body) {
@@ -496,6 +497,26 @@ public class GuideFormController {
             dailyFeeRepository.deleteById(id);
             return ResponseEntity.ok(Map.of("message", "삭제되었습니다."));
         } catch (Exception e) { return ResponseEntity.badRequest().body(Map.of("error", e.getMessage())); }
+    }
+
+    // ── 하루 비고 (한 달치 조회 / 하루 저장 – 비워서 저장하면 지움) ──
+    @GetMapping("/daily-memo")
+    @PreAuthorize("@guideViewAs.allowed(authentication)")
+    public ResponseEntity<?> getDailyMemo(Authentication auth,
+                                          @RequestParam Integer year, @RequestParam Integer month) {
+        return ResponseEntity.ok(dailyMemo.month(viewAs.who(auth), year, month));
+    }
+
+    @PutMapping("/daily-memo")
+    @PreAuthorize("@guideViewAs.allowed(authentication)")
+    public ResponseEntity<?> saveDailyMemo(@RequestBody Map<String, Object> body, Authentication auth) {
+        try {
+            LocalDate date = LocalDate.parse((String) body.get("date"));
+            if (monthLock.isLocked(viewAs.who(auth), date)) return lockedResponse();
+            dailyMemo.save(viewAs.who(auth), date, body.get("memo"));
+            return ResponseEntity.ok(Map.of("message", "저장되었습니다."));
+        } catch (IllegalArgumentException e) { return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (Exception e) { return ResponseEntity.badRequest().body(Map.of("error", "비고 저장 실패")); }
     }
 
     // 금액 · 인원 – 음수는 거절 (음수 수입으로 현금 합계를 줄이지 못하게)

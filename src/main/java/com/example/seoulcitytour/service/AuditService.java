@@ -2,6 +2,7 @@ package com.example.seoulcitytour.service;
 
 import com.example.seoulcitytour.config.ClientIp;
 import com.example.seoulcitytour.entity.GuideDailyFee;
+import com.example.seoulcitytour.entity.GuideDailyMemo;
 import com.example.seoulcitytour.entity.GuideExpense;
 import com.example.seoulcitytour.entity.GuideIncome;
 import com.example.seoulcitytour.entity.GuideMonthLock;
@@ -139,6 +140,7 @@ public class AuditService {
         if (e instanceof GuideIncome) return "수입";
         if (e instanceof GuideExpense) return "지출";
         if (e instanceof GuideDailyFee) return "일비";
+        if (e instanceof GuideDailyMemo) return "비고";
         if (e instanceof GuideMonthLock) return "잠금";
         if (e instanceof User) return "계정";
         if (e instanceof SalesDriving) return "운행";
@@ -153,6 +155,7 @@ public class AuditService {
         if (e instanceof GuideIncome) return "guide_income";
         if (e instanceof GuideExpense) return "guide_expense";
         if (e instanceof GuideDailyFee) return "guide_daily_fee";
+        if (e instanceof GuideDailyMemo) return "guide_daily_memo";
         if (e instanceof GuideMonthLock) return "guide_month_lock";
         if (e instanceof User) return "users";
         if (e instanceof SalesDriving) return "sales_driving";
@@ -327,6 +330,7 @@ public class AuditService {
             case "지출" -> join(date(f), s(f, "tourName"), s(f, "expenseType"),
                     money(f.get("amount")) + " × " + s(f, "headcount") + " = " + money(f.get("totalAmount")), s(f, "paymentType"));
             case "일비" -> join(date(f), money(f.get("amount")));
+            case "비고" -> join(date(f), cut(s(f, "memo"), 40));
             case "잠금" -> s(f, "year") + "년 " + s(f, "month") + "월 " + (isTrue(f.get("locked")) ? "잠금" : "잠금 풀기");
             case "계정" -> s(f, "username") + (s(f, "name").isEmpty() ? "" : " (" + s(f, "name") + ")") + " · " + s(f, "role");
             case "운행" -> join(date(f), s(f, "type"), s(f, "destination"), s(f, "purpose"),

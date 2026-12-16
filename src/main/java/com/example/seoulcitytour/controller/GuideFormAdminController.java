@@ -34,6 +34,7 @@ public class GuideFormAdminController {
     private final GuideDailyFeeRepository  dailyFeeRepository;
     private final GuideMonthLockRepository lockRepository;
     private final com.example.seoulcitytour.service.GuideMonthLockService monthLock;
+    private final com.example.seoulcitytour.service.GuideDailyMemoService dailyMemo;
     private final TourNameRepository       tourNameRepository;
     private final com.example.seoulcitytour.repository.GuideExpenseCategoryRepository expenseCategoryRepository;
 
@@ -527,6 +528,25 @@ public class GuideFormAdminController {
         return ResponseEntity.ok(Map.of("message", "삭제되었습니다."));
     }
 
+    // ── 하루 비고 (한 달치 조회 / 하루 저장 – 비워서 저장하면 지움) ──
+    @GetMapping("/daily-memo")
+    public ResponseEntity<?> getDailyMemo(@RequestParam String guideUsername,
+                                          @RequestParam Integer year, @RequestParam Integer month) {
+        return ResponseEntity.ok(dailyMemo.month(guideUsername, year, month));
+    }
+
+    @PutMapping("/daily-memo")
+    public ResponseEntity<?> saveDailyMemo(@RequestBody Map<String, Object> body) {
+        try {
+            String guideUsername = (String) body.get("guideUsername");
+            if (guideUsername == null || userRepository.findByUsername(guideUsername).isEmpty())
+                return ResponseEntity.badRequest().body(Map.of("error", "가이드를 찾을 수 없습니다."));
+            dailyMemo.save(guideUsername, LocalDate.parse((String) body.get("date")), body.get("memo"));
+            return ResponseEntity.ok(Map.of("message", "저장되었습니다."));
+        } catch (IllegalArgumentException e) { return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (Exception e) { return ResponseEntity.badRequest().body(Map.of("error", "비고 저장 실패")); }
+    }
+
     // 금액 · 인원 – 음수는 거절 (음수 수입으로 현금 합계를 줄이지 못하게)
     private long parseL(Map<String, Object> body, String key) {
         Object v = body.get(key);
@@ -710,12 +730,14 @@ public class GuideFormAdminController {
         var optSum = incomeOptions.sumByIncome(incomes);
         var expenses = expenseRepository.findByYearAndMonthOrderByDateAscIdAsc(year, month);
         var fees = dailyFeeRepository.findByYearAndMonthOrderByDateAscIdAsc(year, month);
+        var memos = dailyMemo.monthAll(year, month);
 
         // 이름: 지금 가이드 전부 + 이 달에 기록이 있는 사람 (퇴사자 포함)
         java.util.Set<String> used = new java.util.HashSet<>();
         incomes.forEach(i -> used.add(i.getGuideUsername()));
         expenses.forEach(e -> used.add(e.getGuideUsername()));
         fees.forEach(f -> used.add(f.getGuideUsername()));
+        memos.forEach(m -> used.add(m.getGuideUsername()));
         var guides = userRepository.findAll().stream()
                 .filter(u -> used.contains(u.getUsername())
                         || ("ROLE_GUIDE".equals(u.getRole()) && Boolean.TRUE.equals(u.getActive())))
@@ -748,6 +770,11 @@ public class GuideFormAdminController {
             m.put("date", f.getDate().toString());
             return m;
         }).toList());
+        result.put("dailyMemos", memos.stream().map(m -> Map.of(
+                "guideUsername", m.getGuideUsername(),
+                "date",          m.getDate().toString(),
+                "memo",          m.getMemo()
+        )).toList());
         return ResponseEntity.ok(result);
     }
 }
