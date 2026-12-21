@@ -23,6 +23,9 @@ public class GuideDailyFee {
     @Column(nullable = false)
     private Long amount;
 
+    @Column(length = 1000)
+    private String feeOptions;      // 일비옵션 (여러 개는 | 로 나눔, 안 고르면 null)
+
     @Column(nullable = false)
     private LocalDate date;         // 사용자가 직접 입력
 

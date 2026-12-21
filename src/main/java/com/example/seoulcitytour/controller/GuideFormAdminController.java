@@ -35,6 +35,7 @@ public class GuideFormAdminController {
     private final GuideMonthLockRepository lockRepository;
     private final com.example.seoulcitytour.service.GuideMonthLockService monthLock;
     private final com.example.seoulcitytour.service.GuideDailyMemoService dailyMemo;
+    private final com.example.seoulcitytour.service.GuideDailyFeeOptionService feeOptions;
     private final TourNameRepository       tourNameRepository;
     private final com.example.seoulcitytour.repository.GuideExpenseCategoryRepository expenseCategoryRepository;
 
@@ -422,6 +423,8 @@ public class GuideFormAdminController {
     // ── 지출 추가 ──
     @PostMapping("/expense")
     public ResponseEntity<?> addExpense(@RequestBody Map<String, Object> body) {
+        String missing = com.example.seoulcitytour.service.GuideExpenseCheck.error(body);
+        if (missing != null) return ResponseEntity.badRequest().body(Map.of("error", missing));
         try {
             String    guideUsername = (String) body.get("guideUsername");
             long      amount        = parseL(body, "amount");
@@ -452,6 +455,8 @@ public class GuideFormAdminController {
     // ── 지출 수정 ──
     @PutMapping("/expense/{id}")
     public ResponseEntity<?> updateExpense(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+        String missing = com.example.seoulcitytour.service.GuideExpenseCheck.error(body);
+        if (missing != null) return ResponseEntity.badRequest().body(Map.of("error", missing));
         try {
             GuideExpense expense = expenseRepository.findById(id).orElseThrow();
             long amount   = parseL(body, "amount");
@@ -475,6 +480,27 @@ public class GuideFormAdminController {
         return ResponseEntity.ok(Map.of("message", "삭제되었습니다."));
     }
 
+    // ── 일비 옵션 (일비 관리) ──
+    @GetMapping("/daily-fee-options")
+    public ResponseEntity<?> getDailyFeeOptions() {
+        return ResponseEntity.ok(feeOptions.list());
+    }
+
+    @PostMapping("/daily-fee-options")
+    public ResponseEntity<?> addDailyFeeOption(@RequestBody Map<String, Object> body) {
+        try {
+            feeOptions.add(body.get("name"));
+            return ResponseEntity.ok(Map.of("message", "추가되었습니다."));
+        } catch (IllegalArgumentException e) { return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (Exception e) { return ResponseEntity.badRequest().body(Map.of("error", "추가 실패")); }
+    }
+
+    @DeleteMapping("/daily-fee-options/{id}")
+    public ResponseEntity<?> deleteDailyFeeOption(@PathVariable Long id) {
+        feeOptions.delete(id);
+        return ResponseEntity.ok(Map.of("message", "삭제되었습니다."));
+    }
+
     // ── 일비 조회 ──
     @GetMapping("/daily-fee")
     public ResponseEntity<?> getDailyFee(@RequestParam String guideUsername,
@@ -483,7 +509,8 @@ public class GuideFormAdminController {
         return ResponseEntity.ok(list.stream().map(d -> Map.of(
                 "id",     d.getId(),
                 "amount", d.getAmount(),
-                "date",   d.getDate().toString()
+                "date",   d.getDate().toString(),
+                "options", com.example.seoulcitytour.service.GuideDailyFeeOptionService.toList(d.getFeeOptions())
         )).toList());
     }
 
@@ -497,6 +524,7 @@ public class GuideFormAdminController {
             GuideDailyFee fee = new GuideDailyFee();
             setField(fee, "guideUsername", guideUsername);
             setField(fee, "amount",        parseL(body, "amount"));
+            setField(fee, "feeOptions",    com.example.seoulcitytour.service.GuideDailyFeeOptionService.toColumn(body.get("options")));
             setField(fee, "date",          date);
             setField(fee, "year",          date.getYear());
             setField(fee, "month",         date.getMonthValue());
@@ -513,6 +541,8 @@ public class GuideFormAdminController {
             GuideDailyFee fee  = dailyFeeRepository.findById(id).orElseThrow();
             LocalDate     date = LocalDate.parse((String) body.get("date"));
             setField(fee, "amount", parseL(body, "amount"));
+            // 예전 화면은 options 를 안 보냄 → 있던 옵션 그대로
+            if (body.containsKey("options")) setField(fee, "feeOptions", com.example.seoulcitytour.service.GuideDailyFeeOptionService.toColumn(body.get("options")));
             setField(fee, "date",   date);
             setField(fee, "year",   date.getYear());
             setField(fee, "month",  date.getMonthValue());
@@ -768,6 +798,7 @@ public class GuideFormAdminController {
             m.put("guideUsername", f.getGuideUsername());
             m.put("amount", f.getAmount() != null ? f.getAmount() : 0L);
             m.put("date", f.getDate().toString());
+            m.put("options", com.example.seoulcitytour.service.GuideDailyFeeOptionService.toList(f.getFeeOptions()));
             return m;
         }).toList());
         result.put("dailyMemos", memos.stream().map(m -> Map.of(

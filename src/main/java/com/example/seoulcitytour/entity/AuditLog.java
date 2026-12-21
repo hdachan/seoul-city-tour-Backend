@@ -7,7 +7,7 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
 
 // 📜 기록 (개발자만 봄)
-//  - CHANGE: 정산 데이터 · 계정이 바뀐 것 (누가 · 언제 · 무엇을 · 전 값 → 바뀐 값) – 6개월 보관
+//  - CHANGE: 정산 데이터 · 계정이 바뀐 것 (누가 · 언제 · 무엇을 · 전 값 → 바뀐 값) – 2개월 보관
 //  - ACCESS: 로그인 실패 · 막힘 · 권한 없는 요청 · 잘못된 토큰 – 30일 보관
 //  저장은 AuditService (JdbcTemplate), 이 클래스는 표 만들기용
 @Entity

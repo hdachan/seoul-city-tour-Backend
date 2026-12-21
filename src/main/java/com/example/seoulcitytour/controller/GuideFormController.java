@@ -38,6 +38,7 @@ public class GuideFormController {
 
     private final com.example.seoulcitytour.service.GuideMonthLockService monthLock;
     private final com.example.seoulcitytour.service.GuideDailyMemoService dailyMemo;
+    private final com.example.seoulcitytour.service.GuideDailyFeeOptionService feeOptions;
 
     // 잠금은 그 기록이 속한 달 기준 (body 의 date, 없으면 오늘)
     private boolean isLocked(Authentication auth, Map<String, Object> body) {
@@ -361,6 +362,8 @@ public class GuideFormController {
     @PreAuthorize("@guideViewAs.allowed(authentication)")
     public ResponseEntity<?> addExpense(@RequestBody Map<String, Object> body, Authentication auth) {
         if (isLocked(auth, body)) return lockedResponse();
+        String missing = com.example.seoulcitytour.service.GuideExpenseCheck.error(body);
+        if (missing != null) return ResponseEntity.badRequest().body(Map.of("error", missing));
         try {
             String dateStr = (String) body.get("date");
             LocalDate date = (dateStr != null && !dateStr.isBlank())
@@ -393,6 +396,8 @@ public class GuideFormController {
     public ResponseEntity<?> updateExpense(@PathVariable Long id,
                                            @RequestBody Map<String, Object> body,
                                            Authentication auth) {
+        String missing = com.example.seoulcitytour.service.GuideExpenseCheck.error(body);
+        if (missing != null) return ResponseEntity.badRequest().body(Map.of("error", missing));
         try {
             GuideExpense expense = expenseRepository.findById(id).orElseThrow();
             if (!expense.getGuideUsername().equals(viewAs.who(auth)))
@@ -427,6 +432,14 @@ public class GuideFormController {
         } catch (Exception e) { return ResponseEntity.badRequest().body(Map.of("error", e.getMessage())); }
     }
 
+    // ── 고를 수 있는 일비 옵션 ──
+    @GetMapping("/daily-fee-options")
+    @PreAuthorize("@tabPermissionService.hasAccess(authentication, 'guide-form') " +
+            "or @tabPermissionService.hasAccess(authentication, 'guide-admin')")
+    public ResponseEntity<?> getDailyFeeOptions() {
+        return ResponseEntity.ok(feeOptions.list());
+    }
+
     // ── 일비 조회 ──
     @GetMapping("/daily-fee")
     @PreAuthorize("@guideViewAs.allowed(authentication)")
@@ -441,7 +454,8 @@ public class GuideFormController {
         return ResponseEntity.ok(list.stream().map(d -> Map.of(
                 "id",     d.getId(),
                 "amount", d.getAmount(),
-                "date",   d.getDate().toString()
+                "date",   d.getDate().toString(),
+                "options", com.example.seoulcitytour.service.GuideDailyFeeOptionService.toList(d.getFeeOptions())
         )).toList());
     }
 
@@ -455,6 +469,7 @@ public class GuideFormController {
             GuideDailyFee fee = new GuideDailyFee();
             setField(fee, "guideUsername", viewAs.who(auth));
             setField(fee, "amount",        parseL(body, "amount"));
+            setField(fee, "feeOptions",    com.example.seoulcitytour.service.GuideDailyFeeOptionService.toColumn(body.get("options")));
             setField(fee, "date",          date);
             setField(fee, "year",          date.getYear());
             setField(fee, "month",         date.getMonthValue());
@@ -477,6 +492,8 @@ public class GuideFormController {
             if (isLockedForUpdate(auth, fee.getDate(), body)) return lockedResponse();
             LocalDate date = LocalDate.parse((String) body.get("date"));
             setField(fee, "amount", parseL(body, "amount"));
+            // 예전 화면은 options 를 안 보냄 → 있던 옵션 그대로
+            if (body.containsKey("options")) setField(fee, "feeOptions", com.example.seoulcitytour.service.GuideDailyFeeOptionService.toColumn(body.get("options")));
             setField(fee, "date",   date);
             setField(fee, "year",   date.getYear());
             setField(fee, "month",  date.getMonthValue());
@@ -591,7 +608,8 @@ public class GuideFormController {
         var dailyFees = dailyFeeRepository.findByGuideUsernameAndYearAndMonthOrderByDateAsc(username, y2, m2);
         var dailyFeeList = dailyFees.stream().map(d -> java.util.Map.of(
                 "date", d.getDate().toString(),
-                "amount", d.getAmount()
+                "amount", d.getAmount(),
+                "options", com.example.seoulcitytour.service.GuideDailyFeeOptionService.toList(d.getFeeOptions())
         )).toList();
 
         // 지출 목록

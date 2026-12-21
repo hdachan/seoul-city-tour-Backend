@@ -39,7 +39,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 📜 기록 남기기 (개발자만 봄)
- *  - CHANGE (6개월): 수입 · 지출 · 일비 · 옵션 · 달 잠금 · 계정 · 영업(운행 · 비고 · 영수증 · 메모 · 휴무 · 잠금 · 카테고리)이 바뀐 것 – 누가 · 누구 것을 · 전 값 → 바뀐 값
+ *  - CHANGE (2개월): 수입 · 지출 · 일비 · 옵션 · 달 잠금 · 계정 · 영업(운행 · 비고 · 영수증 · 메모 · 휴무 · 잠금 · 카테고리)이 바뀐 것 – 누가 · 누구 것을 · 전 값 → 바뀐 값
  *  - ACCESS (30일): 로그인 실패 · 막힘, 권한 없는 요청, 잘못된 · 만료된 토큰
  *  - 기록이 실패해도 원래 저장은 그대로 되게 (예외는 삼킴)
  *  - 비밀번호 · 카드번호는 값 없이 "바뀜"만
@@ -75,6 +75,7 @@ public class AuditService {
         LABELS.put("expenseType", "항목");
         LABELS.put("paymentType", "결제");
         LABELS.put("amount", "금액");
+        LABELS.put("feeOptions", "일비옵션");
         LABELS.put("adult", "어른");
         LABELS.put("child", "아이");
         LABELS.put("childAmount", "아이 금액");
@@ -316,7 +317,7 @@ public class AuditService {
     public void purge() {
         try {
             LocalDateTime now = LocalDateTime.now(SEOUL);
-            int a = jdbc.update("delete from audit_log where kind = ? and created_at < ?", CHANGE, Timestamp.valueOf(now.minusMonths(6)));
+            int a = jdbc.update("delete from audit_log where kind = ? and created_at < ?", CHANGE, Timestamp.valueOf(now.minusMonths(2)));
             int b = jdbc.update("delete from audit_log where kind = ? and created_at < ?", ACCESS, Timestamp.valueOf(now.minusDays(30)));
             log.info("기록 정리: 변경 {}건 · 접근 {}건 지움", a, b);
         } catch (Exception ex) { log.warn("기록 정리 실패: {}", ex.getMessage()); }
@@ -329,7 +330,7 @@ public class AuditService {
                     "합계 " + money(f.get("totalAmount")));
             case "지출" -> join(date(f), s(f, "tourName"), s(f, "expenseType"),
                     money(f.get("amount")) + " × " + s(f, "headcount") + " = " + money(f.get("totalAmount")), s(f, "paymentType"));
-            case "일비" -> join(date(f), money(f.get("amount")));
+            case "일비" -> join(date(f), money(f.get("amount")), s(f, "feeOptions").replace("|", ", "));
             case "비고" -> join(date(f), cut(s(f, "memo"), 40));
             case "잠금" -> s(f, "year") + "년 " + s(f, "month") + "월 " + (isTrue(f.get("locked")) ? "잠금" : "잠금 풀기");
             case "계정" -> s(f, "username") + (s(f, "name").isEmpty() ? "" : " (" + s(f, "name") + ")") + " · " + s(f, "role");
@@ -379,6 +380,7 @@ public class AuditService {
     private static String show(String type, String key, Object v) {
         if (norm(v).isEmpty()) return "(없음)";
         if (isMoney(type, key)) return money(v);
+        if ("feeOptions".equals(key)) return norm(v).replace("|", ", ");
         if (BOOL.contains(key)) return isTrue(v) ? "예" : "아니오";
         return norm(v);
     }
