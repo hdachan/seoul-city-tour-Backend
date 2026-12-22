@@ -82,13 +82,17 @@ public class SalesAdminController {
             java.time.LocalDate firstDay = java.time.LocalDate.of(year, month, 1);
             long totalDist = 0, workDist = 0, personalDist = 0;
             int lastMeter = startMeterService.prevMeter(u.getUsername(), firstDay); // 기록 없으면 시작 미터기
+            var personalKmByDate = new java.util.TreeMap<String, Long>(); // 날짜별 개인사용 거리 (통계 휴무 칸 설명용)
             for (var d : sorted) {
                 int m = d.getMeterReading();
                 if (lastMeter > 0 && m > lastMeter) {
                     long seg = m - lastMeter;
                     totalDist += seg;
                     // 구간 거리는 뒤쪽 기록의 구분에 붙임
-                    if ("개인사용".equals(d.getType())) personalDist += seg;
+                    if ("개인사용".equals(d.getType())) {
+                        personalDist += seg;
+                        personalKmByDate.merge(d.getDate().toString(), seg, Long::sum);
+                    }
                     else workDist += seg;
                 }
                 lastMeter = Math.max(lastMeter, m);
@@ -149,6 +153,12 @@ public class SalesAdminController {
                     .toList();
             m.put("enteredDates", enteredDates);
             m.put("enteredDays",  (long) enteredDates.size());
+            // 업무 · 주유(법인) 기록이 있는 날 – 개인사용 · 개인주유만 있는 날은 빠짐 (휴무와 겹치면 ⚠)
+            m.put("workDates", driving.stream()
+                    .filter(d -> !"개인사용".equals(d.getType()) && !"개인주유".equals(d.getType()))
+                    .map(d -> d.getDate().toString())
+                    .distinct().sorted().toList());
+            m.put("personalKmByDate", personalKmByDate);
             // 🏖 휴무 (영업 휴무 탭에서 본인이 적은 날 · 사유)
             var ym = YearMonth.of(year, month);
             m.put("holidays", holidayRepository

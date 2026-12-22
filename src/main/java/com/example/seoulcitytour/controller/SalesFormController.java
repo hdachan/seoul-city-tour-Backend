@@ -42,6 +42,15 @@ public class SalesFormController {
     private final com.example.seoulcitytour.service.SalesCardService salesCardService;
     // 👤 관리자가 영업 사원 화면을 그 사람 그대로 쓸 때 (X-View-As) – 아니면 로그인한 본인
     private final com.example.seoulcitytour.service.SalesViewAs viewAs;
+    private final com.example.seoulcitytour.repository.SalesHolidayRepository holidayRepository;
+
+    // 🏖 휴무로 적은 날은 업무 · 주유(법인) 못 넣음 – 개인사용 · 개인주유는 됨
+    private String holidayError(String username, LocalDate date, Object type) {
+        String t = type == null ? "업무" : type.toString();
+        if (!"업무".equals(t) && !"주유".equals(t)) return null;
+        if (holidayRepository.findBySalesUsernameAndDate(username, date).isEmpty()) return null;
+        return date + " 은 휴무로 적은 날이라 " + t + "를 넣을 수 없어요. 일했다면 영업 휴무에서 먼저 지워 주세요.";
+    }
 
     private long calcSupplyAmount(long total) { return Math.round(total / 1.1); }
     private long calcVat(long total)          { return total - calcSupplyAmount(total); }
@@ -318,6 +327,13 @@ public class SalesFormController {
                     ? Integer.parseInt(body.get("meterReading").toString()) : null;
             Long lastSavedId = null;
 
+            // 휴무인 날이 하나라도 있으면 아무것도 저장하지 않음
+            for (LocalDate date : dates) {
+                if (isLocked(viewAs.who(auth), date)) continue;
+                String hErr = holidayError(viewAs.who(auth), date, body.get("type"));
+                if (hErr != null) return ResponseEntity.badRequest().body(Map.of("error", hErr));
+            }
+
             for (LocalDate date : dates) {
                 if (isLocked(viewAs.who(auth), date))
                     continue; // 잠긴 주는 건너뜀
@@ -364,6 +380,8 @@ public class SalesFormController {
 
             if (isLocked(viewAs.who(auth), date))
                 return ResponseEntity.badRequest().body(Map.of("error", "잠긴 달입니다."));
+            String hErr = holidayError(viewAs.who(auth), date, body.getOrDefault("type", d.getType()));
+            if (hErr != null) return ResponseEntity.badRequest().body(Map.of("error", hErr));
 
             Integer newMeter = body.get("meterReading") != null && !body.get("meterReading").toString().isBlank()
                     ? Integer.parseInt(body.get("meterReading").toString()) : null;

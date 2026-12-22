@@ -13,20 +13,20 @@ import java.time.YearMonth;
 import java.util.Map;
 
 // 🏖 영업 휴무 (영업 사원 본인): 쉬는 날 + 사유
-// 표시만 하는 용도라 운행 입력을 막지 않고, 잠금과도 상관없음
+// 휴무인 날은 영업 정산에 업무 · 주유를 못 넣음 (SalesFormController), 잠금과는 상관없음
 @RestController
 @RequestMapping("/api/sales-holiday")
 @RequiredArgsConstructor
 public class SalesHolidayController {
 
     // 휴무 탭 또는 영업 정산 탭 (영업 정산 화면에서 "휴무" 표시용으로 읽음)
-    private static final String CAN_READ =
-            "@tabPermissionService.hasAccess(authentication, 'sales-holiday')"
-            + " or @tabPermissionService.hasAccess(authentication, 'sales')";
-    private static final String CAN_WRITE =
-            "@tabPermissionService.hasAccess(authentication, 'sales-holiday')";
+    // 📊 영업 정산관리에서 X-View-As 로 그 사람 휴무를 대신 읽고 적을 수 있음 (영업 정산관리 권한)
+    private static final String CAN_READ = "@salesViewAs.holidayAllowed(authentication, false)";
+    private static final String CAN_WRITE = "@salesViewAs.holidayAllowed(authentication, true)";
 
     private final SalesHolidayRepository holidayRepository;
+    private final com.example.seoulcitytour.service.SalesViewAs viewAs;
+    private final com.example.seoulcitytour.repository.SalesDrivingRepository drivingRepository;
 
     static Map<String, Object> row(SalesHoliday h) {
         return Map.of("date", h.getDate().toString(), "reason", h.getReason() == null ? "" : h.getReason());
@@ -38,7 +38,7 @@ public class SalesHolidayController {
     public ResponseEntity<?> list(@RequestParam Integer year, @RequestParam Integer month, Authentication auth) {
         YearMonth ym = YearMonth.of(year, month);
         return ResponseEntity.ok(holidayRepository
-                .findBySalesUsernameAndDateBetweenOrderByDateAsc(auth.getName(), ym.atDay(1), ym.atEndOfMonth())
+                .findBySalesUsernameAndDateBetweenOrderByDateAsc(viewAs.who(auth), ym.atDay(1), ym.atEndOfMonth())
                 .stream().map(SalesHolidayController::row).toList());
     }
 
@@ -58,9 +58,15 @@ public class SalesHolidayController {
         if (reason.length() > 500)
             return ResponseEntity.badRequest().body(Map.of("error", "사유는 500자까지 적을 수 있습니다."));
 
-        SalesHoliday h = holidayRepository.findBySalesUsernameAndDate(auth.getName(), date)
+        // 업무 · 주유(법인) 기록이 있는 날은 휴무로 못 적음 (개인사용 · 개인주유만 있으면 됨)
+        boolean worked = drivingRepository.findBySalesUsernameAndDateOrderByIdAsc(viewAs.who(auth), date).stream()
+                .anyMatch(d -> !"개인사용".equals(d.getType()) && !"개인주유".equals(d.getType()));
+        if (worked)
+            return ResponseEntity.badRequest().body(Map.of("error", date + " 은 업무 · 주유 기록이 있어 휴무로 적을 수 없어요."));
+
+        SalesHoliday h = holidayRepository.findBySalesUsernameAndDate(viewAs.who(auth), date)
                 .orElseGet(SalesHoliday::new);
-        h.setSalesUsername(auth.getName());
+        h.setSalesUsername(viewAs.who(auth));
         h.setDate(date);
         h.setReason(reason);
         return ResponseEntity.ok(row(holidayRepository.save(h)));
@@ -76,7 +82,7 @@ public class SalesHolidayController {
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("error", "날짜가 올바르지 않습니다."));
         }
-        holidayRepository.findBySalesUsernameAndDate(auth.getName(), d).ifPresent(holidayRepository::delete);
+        holidayRepository.findBySalesUsernameAndDate(viewAs.who(auth), d).ifPresent(holidayRepository::delete);
         return ResponseEntity.ok(Map.of("message", "삭제되었습니다."));
     }
 }

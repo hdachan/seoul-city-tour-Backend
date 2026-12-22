@@ -39,6 +39,14 @@ public class SalesViewAs {
         return t == null ? tabPermissionService.hasAccess(auth, "sales") : canViewAs(auth, t);
     }
 
+    // 🏖 휴무 (/api/sales-holiday): 평소엔 휴무 탭(쓰기) · 휴무 탭이나 영업 정산(읽기), 대신 보기면 영업 정산관리 권한
+    public boolean holidayAllowed(Authentication auth, boolean write) {
+        String t = target();
+        if (t != null) return canViewAs(auth, t);
+        return tabPermissionService.hasAccess(auth, "sales-holiday")
+                || (!write && tabPermissionService.hasAccess(auth, "sales"));
+    }
+
     // 지금 요청의 "영업 사원" 아이디 (대신 보기면 그 사람, 아니면 로그인한 본인)
     public String who(Authentication auth) {
         String t = target();
