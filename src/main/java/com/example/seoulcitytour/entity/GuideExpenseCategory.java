@@ -23,4 +23,8 @@ public class GuideExpenseCategory {
 
     @Column(nullable = false)
     private Boolean active = true;
+
+    // 찾는 말 (쉼표로 구분). 가이드가 "기타"로 적은 비고에 이 말이 들어 있으면 이 항목을 추천
+    @Column(length = 500)
+    private String keywords;
 }

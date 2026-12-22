@@ -368,8 +368,46 @@ public class GuideFormAdminController {
                 ? expenseCategoryRepository.findByTourNameIdAndActiveTrueOrderByNameAsc(tourNameId)
                 : expenseCategoryRepository.findByActiveTrueOrderByNameAsc();
         return ResponseEntity.ok(list.stream()
-                .map(c -> Map.of("id", c.getId(), "name", c.getName(), "tourNameId", c.getTourNameId() != null ? c.getTourNameId() : 0L))
+                .map(c -> Map.of("id", c.getId(), "name", c.getName(),
+                        "tourNameId", c.getTourNameId() != null ? c.getTourNameId() : 0L,
+                        "keywords", c.getKeywords() != null ? c.getKeywords() : ""))
                 .toList());
+    }
+
+    // 찾는 말 정리: 쉼표 · 줄바꿈으로 나누고, 앞뒤 공백 · 빈 칸 · 중복 제거. 한 말 20자, 최대 30개
+    static String cleanKeywords(Object raw) {
+        if (raw == null) return null;
+        var set = new java.util.LinkedHashSet<String>();
+        for (String w : raw.toString().split("[,，\\n]")) {
+            String t = w.trim();
+            if (t.isEmpty()) continue;
+            if (t.length() > 20) throw new IllegalArgumentException("찾는 말은 한 개에 20자까지예요: " + t);
+            set.add(t);
+        }
+        if (set.size() > 30) throw new IllegalArgumentException("찾는 말은 30개까지 넣을 수 있어요.");
+        return set.isEmpty() ? null : String.join(", ", set);
+    }
+
+    // ── 지출 카테고리 찾는 말 수정 (sameName=true면 다른 투어의 같은 이름 항목에도 똑같이) ──
+    @PutMapping("/expense-categories/{id}/keywords")
+    public ResponseEntity<?> updateExpenseKeywords(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+        try {
+            var cat = expenseCategoryRepository.findById(id).orElse(null);
+            if (cat == null) return ResponseEntity.badRequest().body(Map.of("error", "없는 항목이에요."));
+            String keywords = cleanKeywords(body.get("keywords"));
+            boolean sameName = Boolean.TRUE.equals(body.get("sameName"));
+            var targets = sameName
+                    ? expenseCategoryRepository.findByActiveTrueOrderByNameAsc().stream()
+                        .filter(c -> c.getName().equals(cat.getName())).toList()
+                    : java.util.List.of(cat);
+            for (var c : targets) {
+                setField(c, "keywords", keywords);
+                expenseCategoryRepository.save(c);
+            }
+            return ResponseEntity.ok(Map.of("message", "저장했어요.", "count", targets.size()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (Exception e) { return ResponseEntity.badRequest().body(Map.of("error", e.getMessage())); }
     }
 
     @PostMapping("/expense-categories")
@@ -384,6 +422,7 @@ public class GuideFormAdminController {
             setField(cat, "name", name);
             setField(cat, "tourNameId", tourNameId);
             setField(cat, "active", true);
+            setField(cat, "keywords", cleanKeywords(body.get("keywords")));
             expenseCategoryRepository.save(cat);
             return ResponseEntity.ok(Map.of("message", "추가되었습니다."));
         } catch (Exception e) { return ResponseEntity.badRequest().body(Map.of("error", e.getMessage())); }

@@ -71,7 +71,9 @@ public class GuideFormController {
                 ? expenseCategoryRepository.findByTourNameIdAndActiveTrueOrderByNameAsc(tourNameId)
                 : expenseCategoryRepository.findByActiveTrueOrderByNameAsc();
         return ResponseEntity.ok(list.stream()
-                .map(c -> Map.of("id", c.getId(), "name", c.getName(), "tourNameId", c.getTourNameId() != null ? c.getTourNameId() : 0L))
+                .map(c -> Map.of("id", c.getId(), "name", c.getName(),
+                        "tourNameId", c.getTourNameId() != null ? c.getTourNameId() : 0L,
+                        "keywords", c.getKeywords() != null ? c.getKeywords() : ""))
                 .toList());
     }
 
