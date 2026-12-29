@@ -355,6 +355,7 @@ public class GuideFormController {
             m.put("paymentType", e.getPaymentType());
             m.put("memo",        e.getMemo() != null ? e.getMemo() : "");
             m.put("date",        e.getDate().toString());
+            com.example.seoulcitytour.service.GuideExpenseCountCheck.put(m, e);
             return m;
         }).toList());
     }
@@ -387,6 +388,7 @@ public class GuideFormController {
             setField(expense, "year",          date.getYear());
             setField(expense, "month",         date.getMonthValue());
             setField(expense, "locked",        false);
+            com.example.seoulcitytour.service.GuideExpenseCountCheck.apply(expense, true, amount, headcount, body, auth.getName());
             expenseRepository.save(expense);
             return ResponseEntity.ok(Map.of("message", "추가되었습니다."));
         } catch (Exception e) { return ResponseEntity.badRequest().body(Map.of("error", "추가 실패: " + e.getMessage())); }
@@ -408,6 +410,7 @@ public class GuideFormController {
 
             long amount   = parseL(body, "amount");
             int headcount = parseI(body, "headcount");
+            com.example.seoulcitytour.service.GuideExpenseCountCheck.apply(expense, false, amount, headcount, body, auth.getName());
             setField(expense, "tourName",     body.getOrDefault("tourName", ""));
             setField(expense, "expenseType",  (String) body.get("expenseType"));
             setField(expense, "amount",       amount);
@@ -418,6 +421,21 @@ public class GuideFormController {
             expenseRepository.save(expense);
             return ResponseEntity.ok(Map.of("message", "수정되었습니다."));
         } catch (Exception e) { return ResponseEntity.badRequest().body(Map.of("error", "수정 실패: " + e.getMessage())); }
+    }
+
+    // ── 🔁 지출 금액 · 인원 "맞아요" (제대로 적었다고 확인) ──
+    @PutMapping("/expense/{id}/count-checked")
+    @PreAuthorize("@guideViewAs.allowed(authentication)")
+    public ResponseEntity<?> checkExpenseCount(@PathVariable Long id, Authentication auth) {
+        try {
+            GuideExpense e = expenseRepository.findById(id).orElseThrow();
+            if (!e.getGuideUsername().equals(viewAs.who(auth)))
+                return ResponseEntity.status(403).body(Map.of("error", "본인 항목만 확인할 수 있습니다."));
+            if (monthLock.isLocked(viewAs.who(auth), e.getDate())) return lockedResponse();
+            com.example.seoulcitytour.service.GuideExpenseCountCheck.mark(e, auth.getName());
+            expenseRepository.save(e);
+            return ResponseEntity.ok(Map.of("message", "확인했어요."));
+        } catch (Exception ex) { return ResponseEntity.badRequest().body(Map.of("error", "확인 실패: " + ex.getMessage())); }
     }
 
     // ── 지출 삭제 ──

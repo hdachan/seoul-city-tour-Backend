@@ -456,12 +456,13 @@ public class GuideFormAdminController {
         m.put("paymentType", e.getPaymentType());
         m.put("memo",        e.getMemo() != null ? e.getMemo() : "");
         m.put("date",        e.getDate().toString());
+        com.example.seoulcitytour.service.GuideExpenseCountCheck.put(m, e);
         return m;
     }
 
     // ── 지출 추가 ──
     @PostMapping("/expense")
-    public ResponseEntity<?> addExpense(@RequestBody Map<String, Object> body) {
+    public ResponseEntity<?> addExpense(@RequestBody Map<String, Object> body, org.springframework.security.core.Authentication auth) {
         String missing = com.example.seoulcitytour.service.GuideExpenseCheck.error(body);
         if (missing != null) return ResponseEntity.badRequest().body(Map.of("error", missing));
         try {
@@ -486,6 +487,7 @@ public class GuideFormAdminController {
             setField(expense, "year",          date2.getYear());
             setField(expense, "month",         date2.getMonthValue());
             setField(expense, "locked",        false);
+            com.example.seoulcitytour.service.GuideExpenseCountCheck.apply(expense, true, amount, headcount, body, auth.getName());
             expenseRepository.save(expense);
             return ResponseEntity.ok(Map.of("message", "추가되었습니다."));
         } catch (Exception e) { return ResponseEntity.badRequest().body(Map.of("error", "추가 실패: " + e.getMessage())); }
@@ -493,13 +495,14 @@ public class GuideFormAdminController {
 
     // ── 지출 수정 ──
     @PutMapping("/expense/{id}")
-    public ResponseEntity<?> updateExpense(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+    public ResponseEntity<?> updateExpense(@PathVariable Long id, @RequestBody Map<String, Object> body, org.springframework.security.core.Authentication auth) {
         String missing = com.example.seoulcitytour.service.GuideExpenseCheck.error(body);
         if (missing != null) return ResponseEntity.badRequest().body(Map.of("error", missing));
         try {
             GuideExpense expense = expenseRepository.findById(id).orElseThrow();
             long amount   = parseL(body, "amount");
             int headcount = parseI(body, "headcount");
+            com.example.seoulcitytour.service.GuideExpenseCountCheck.apply(expense, false, amount, headcount, body, auth.getName());
             setField(expense, "tourName",     body.getOrDefault("tourName", ""));
             setField(expense, "expenseType",  (String) body.get("expenseType"));
             setField(expense, "amount",       amount);
@@ -510,6 +513,17 @@ public class GuideFormAdminController {
             expenseRepository.save(expense);
             return ResponseEntity.ok(Map.of("message", "수정되었습니다."));
         } catch (Exception e) { return ResponseEntity.badRequest().body(Map.of("error", "수정 실패: " + e.getMessage())); }
+    }
+
+    // ── 🔁 지출 금액 · 인원 "맞아요" (제대로 적었다고 확인) ──
+    @PutMapping("/expense/{id}/count-checked")
+    public ResponseEntity<?> checkExpenseCount(@PathVariable Long id, org.springframework.security.core.Authentication auth) {
+        try {
+            GuideExpense e = expenseRepository.findById(id).orElseThrow();
+            com.example.seoulcitytour.service.GuideExpenseCountCheck.mark(e, auth.getName());
+            expenseRepository.save(e);
+            return ResponseEntity.ok(Map.of("message", "확인했어요."));
+        } catch (Exception ex) { return ResponseEntity.badRequest().body(Map.of("error", "확인 실패: " + ex.getMessage())); }
     }
 
     // ── 지출 삭제 ──

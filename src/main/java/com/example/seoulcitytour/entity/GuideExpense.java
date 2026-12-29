@@ -52,4 +52,14 @@ public class GuideExpense {
 
     @Column(nullable = false)
     private Boolean locked = false;
+
+    // 🔁 금액 · 인원이 바뀐 것 같다는 경고에 "맞아요(제대로 적음)" 했으면 true. 금액 · 인원이 바뀌면 풀림
+    @Column
+    private Boolean countChecked;
+
+    @Column
+    private String countCheckedBy;           // 맞아요 누른 사람 아이디 (가이드 · 관리자)
+
+    @Column
+    private java.time.LocalDateTime countCheckedAt; // 맞아요 누른 때
 }
